@@ -146,7 +146,7 @@
         position: absolute; top: 12px; left: 12px; z-index: 3;
         background: var(--chip); color: var(--chip-ink);
         border-radius: 10px; padding: 8px 12px 7px; backdrop-filter: blur(4px);
-        pointer-events: none;
+        pointer-events: none; max-width: calc(100% - 24px);
       }
       .clockchip .time { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 1.55rem; font-weight: 600; line-height: 1.05; }
       .clockchip .phase { font-size: 0.8rem; opacity: 0.85; margin-top: 2px; }
@@ -154,7 +154,8 @@
         position: absolute; z-index: 3; transform: translate(10px, -50%);
         background: var(--chip); color: var(--chip-ink);
         font-size: 0.72rem; font-weight: 600; letter-spacing: 0.02em;
-        padding: 3px 8px; border-radius: 999px; pointer-events: none; white-space: nowrap;
+        padding: 3px 8px; border-radius: 999px; pointer-events: none;
+        max-width: min(78%, 340px); line-height: 1.3;
         display: none;
       }
       .attrib { font-size: 0.75rem; color: var(--ink-2); margin-top: 8px; }
@@ -198,7 +199,7 @@
     <div class="wrap">
       <header>
         <h1>Mail Day — Your Town</h1>
-        <p class="lede">USPS will never publish the live map of its trucks — so this is the next best thing: <strong>one simulated delivery day in your town</strong>, run over its real street network. Type in a municipality and watch modeled carriers fan out from the post office in the morning until the whole town lights up, street by street, by mid-afternoon. Sibling of <a href="https://devanrobbins74.github.io/Pittsfield-mail-day/">Pittsfield Mail Day</a>, the original.</p>
+        <p class="lede">USPS will never publish the live map of its trucks — so this is the next best thing: <strong>one simulated delivery day in your town</strong>, run over its real street network. Type in a municipality and watch modeled carriers fan out from the post office — the town's own, or the nearest one over the town line — in the morning until the whole town lights up, street by street, by mid-afternoon. Sibling of <a href="https://devanrobbins74.github.io/Pittsfield-mail-day/">Pittsfield Mail Day</a>, the original.</p>
       </header>
       <div class="stripe" aria-hidden="true"></div>
 
@@ -281,7 +282,7 @@
             </div>
           </div>
 
-          <p class="legend" id="legend">Each color will be one modeled carrier's territory. <span class="dot"></span> is the carrier; the <span class="ring"></span> is the post office. A hollow dot is on lunch. Turn the basemap off for the pure street-art version.</p>
+          <p class="legend" id="legend">Each color will be one modeled carrier's territory. <span class="dot"></span> is the carrier; the <span class="ring"></span> is the post office carriers start from. A hollow dot is on lunch. Turn the basemap off for the pure street-art version.</p>
         </aside>
       </div>
 
@@ -289,7 +290,7 @@
         <div>
           <h2>What's real</h2>
           <p id="note-real">The streets. Every line that lights up is an actual street from <strong>OpenStreetMap</strong>, fetched live for the town you name — residential streets, arterials, and rural roads inside its boundary.</p>
-          <p id="note-po">The starting point is real too, when the map data has it: carriers leave from the town's <strong>post office</strong> as mapped in OpenStreetMap. If no post office is mapped there, they start from the town center and the map says so.</p>
+          <p id="note-po">The starting point is real too, when the map data has it: carriers leave from the town's <strong>post office</strong> as mapped in OpenStreetMap. Plenty of small towns have no post office of their own — their mail rolls in from a neighboring town — so if none is mapped inside the boundary, the page finds the <strong>nearest post office</strong> in OpenStreetMap, guided by the town's ZIP code when it has one (the ZIP decides which office delivers), and carriers come in from there. USPS doesn't publish which office serves which town, so for some towns the real serving office may differ from the nearest one on the map.</p>
         </div>
         <div>
           <h2>What's modeled</h2>
@@ -391,14 +392,26 @@
       }
 
       /* ---------- town cache (localStorage) ---------- */
-      var CACHE_PREFIX = "mailday.town.v1.";
-      var CACHE_INDEX_KEY = "mailday.town.index.v1";
+      var CACHE_PREFIX = "mailday.town.v2.";
+      var CACHE_INDEX_KEY = "mailday.town.index.v2";
+      // v2: towns with no post office of their own now start from the
+      // nearest one instead of the town center, so v1 entries are dropped
+      // (they regenerate on next visit) rather than migrated.
+      (function dropV1Cache() {
+        try {
+          var oldIdx = JSON.parse(localStorage.getItem("mailday.town.index.v1") || "[]");
+          oldIdx.forEach(function (k) {
+            if (k.indexOf("mailday.town.v1.") === 0) localStorage.removeItem(k);
+          });
+          localStorage.removeItem("mailday.town.index.v1");
+        } catch (e) {}
+      })();
       function cacheGet(query) {
         try {
           var raw = localStorage.getItem(CACHE_PREFIX + normKey(query));
           if (!raw) return null;
           var data = JSON.parse(raw);
-          if (data && data.v === 1 && data.streets && data.streets.length) return data;
+          if (data && data.v === 2 && data.streets && data.streets.length) return data;
         } catch (e) {}
         return null;
       }
@@ -486,6 +499,33 @@
         });
       }
 
+      /* ZIP-code hint for towns with no post office of their own. Pure
+         geometry picks the wrong office surprisingly often: Washington,
+         MA's nearest post office to its town center is Hinsdale's, but
+         Washington addresses carry ZIP 01223 and are served from Becket.
+         The ZIP decides which office delivers, so when the town has one
+         we ask Nominatim where that ZIP area sits and measure "nearest"
+         from there. One extra request, same 1-per-second spacing, only
+         for no-post-office towns; any failure just drops the hint. */
+      function geocodePostcode(zip, place) {
+        return nominatimWait().then(function () {
+          lastNominatimAt = Date.now();
+          var url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1" +
+            "&countrycodes=us&accept-language=en&q=" + encodeURIComponent(zip);
+          return fetch(url, { headers: { "Accept": "application/json" } });
+        }).then(function (res) {
+          if (!res.ok) return null;
+          return res.json();
+        }).then(function (results) {
+          var r = results && results[0];
+          if (!r || r.type !== "postcode") return null;
+          var pt = { lat: parseFloat(r.lat), lon: parseFloat(r.lon) };
+          // Sanity: the ZIP area should actually be near this town.
+          if (haversineM(pt.lat, pt.lon, parseFloat(place.lat), parseFloat(place.lon)) > 80000) return null;
+          return pt;
+        }).catch(function () { return null; });
+      }
+
       var MUNI_TYPES = { city: 1, town: 1, village: 1, hamlet: 1, municipality: 1, borough: 1 };
       function candidateScore(r) {
         var score = (r.importance || 0) * 10;
@@ -531,7 +571,7 @@
       }
 
       var activeAbort = null;
-      function overpassOnce(endpoint, query) {
+      function overpassOnce(endpoint, query, allowEmpty) {
         var ctrl = ("AbortController" in window) ? new AbortController() : null;
         activeAbort = ctrl;
         var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 115000) : null;
@@ -554,6 +594,9 @@
           try { json = JSON.parse(text); }
           catch (e) { var err = new Error("overpass-not-json"); err.busy = true; throw err; }
           if (!json.elements || !json.elements.length) {
+            // For the nearest-post-office search, "none nearby" is a real
+            // answer, not a failure — don't burn mirror retries on it.
+            if (allowEmpty && !json.remark) return json;
             var err2 = new Error("overpass-empty" + (json.remark ? ": " + json.remark : ""));
             err2.busy = !!json.remark;
             throw err2;
@@ -572,8 +615,7 @@
       }
 
       var cancelledByUser = false;
-      function fetchStreets(place, onProgress) {
-        var query = overpassQuery(place);
+      function fetchOverpass(query, onProgress, allowEmpty) {
         // Mirror order, then one backed-off retry of the main server. Hard stop after that.
         var attempts = [
           { ep: OVERPASS_ENDPOINTS[0], wait: 0 },
@@ -591,13 +633,43 @@
           return sleep(wait).then(function () {
             if (cancelledByUser) { var e = new Error("cancelled"); e.cancelled = true; throw e; }
             onProgress(i, attempts.length);
-            return overpassOnce(attempt.ep, query);
+            return overpassOnce(attempt.ep, query, allowEmpty);
           }).then(function (json) { return json; }, function (err) {
             if (err && err.aborted) { err.cancelled = true; throw err; }
             return next(err);
           });
         }
         return next(null);
+      }
+      function fetchStreets(place, onProgress) {
+        return fetchOverpass(overpassQuery(place), onProgress, false);
+      }
+      /* One wider search for the nearest post office, when the town has
+         none inside its boundary. Radius scales with town size (a big
+         rural town's serving office can sit far from its center) between
+         30 km and 80 km. Part of the same generation: no extra budget. */
+      function nearbyPostOfficeQuery(place) {
+        var bb = place.boundingbox.map(parseFloat);
+        var diagM = haversineM(bb[0], bb[2], bb[1], bb[3]);
+        var radius = Math.round(Math.max(30000, Math.min(80000, diagM * 0.75 + 15000)));
+        var at = "(around:" + radius + "," + parseFloat(place.lat) + "," + parseFloat(place.lon) + ")";
+        return "[out:json][timeout:60];\n(\n" +
+          "  node[\"amenity\"=\"post_office\"]" + at + ";\n" +
+          "  way[\"amenity\"=\"post_office\"]" + at + ";\n" +
+          "  relation[\"amenity\"=\"post_office\"]" + at + ";\n);\nout center tags;";
+      }
+      function fetchNearbyPostOffices(place, onProgress) {
+        return fetchOverpass(nearbyPostOfficeQuery(place), onProgress, true);
+      }
+      function hasPostOffice(json) {
+        return (json.elements || []).some(function (el) {
+          return el.tags && el.tags.amenity === "post_office";
+        });
+      }
+      function hasStreets(json) {
+        return (json.elements || []).some(function (el) {
+          return el.type === "way" && el.tags && SPACING.hasOwnProperty(el.tags.highway);
+        });
       }
 
       /* ---------- turn Overpass output into a compact town ---------- */
@@ -609,18 +681,47 @@
         return 2 * R * Math.asin(Math.sqrt(s));
       }
 
-      function processTown(place, json, query) {
+      function poName(tags) {
+        tags = tags || {};
+        var name = (tags.name || "").trim();
+        var city = (tags["addr:city"] || "").trim();
+        // OSM often names these generically ("US Post Office"); the town
+        // name is the useful part when we have it.
+        if (city && (!name || /^(us|u\.s\.|united states)( postal service)? post office$/i.test(name))) {
+          return city + " Post Office";
+        }
+        return name;
+      }
+      function streetCentroid(compact, fallback) {
+        var tot = 0, lat = 0, lon = 0;
+        compact.forEach(function (st) {
+          var len = 0;
+          for (var i = 1; i < st.p.length; i++) {
+            len += haversineM(st.p[i - 1][0], st.p[i - 1][1], st.p[i][0], st.p[i][1]);
+          }
+          var mid = st.p[Math.floor(st.p.length / 2)];
+          tot += len; lat += mid[0] * len; lon += mid[1] * len;
+        });
+        return tot > 0 ? { lat: lat / tot, lon: lon / tot } : fallback;
+      }
+      function fmtMiles(m) {
+        var mi = m / 1609.34;
+        var v = mi < 10 ? mi.toFixed(1) : String(Math.round(mi));
+        return v + (v === "1.0" || v === "1" ? " mile" : " miles");
+      }
+
+      function processTown(place, json, query, nearby) {
         var streets = [], postOffices = [];
         var els = json.elements || [];
         for (var i = 0; i < els.length; i++) {
           var el = els[i], tags = el.tags || {};
           if (tags.amenity === "post_office") {
             if (el.type === "node" && typeof el.lat === "number") {
-              postOffices.push({ lat: el.lat, lon: el.lon, name: tags.name || "" });
+              postOffices.push({ lat: el.lat, lon: el.lon, tags: tags });
             } else if (el.geometry && el.geometry.length) {
               var sLat = 0, sLon = 0;
               el.geometry.forEach(function (g) { sLat += g.lat; sLon += g.lon; });
-              postOffices.push({ lat: sLat / el.geometry.length, lon: sLon / el.geometry.length, name: tags.name || "" });
+              postOffices.push({ lat: sLat / el.geometry.length, lon: sLon / el.geometry.length, tags: tags });
             }
             continue;
           }
@@ -673,13 +774,65 @@
             return haversineM(center.lat, center.lon, a.lat, a.lon) -
                    haversineM(center.lat, center.lon, b.lat, b.lon);
           });
-          po = { lat: postOffices[0].lat, lon: postOffices[0].lon, name: postOffices[0].name, found: true };
+          po = {
+            lat: postOffices[0].lat, lon: postOffices[0].lon,
+            name: poName(postOffices[0].tags), found: true, nearby: false,
+            distM: Math.round(haversineM(center.lat, center.lon, postOffices[0].lat, postOffices[0].lon)),
+            zip: null, viaZip: false, lookupFailed: false
+          };
         } else {
-          po = { lat: center.lat, lon: center.lon, name: "", found: false };
+          // No post office inside the boundary: pick the nearest one from
+          // the wider search. "Nearest" is measured from the town's ZIP
+          // area when we have it (the ZIP decides which office delivers —
+          // see geocodePostcode), else from the street network's center
+          // of mass. An office actually tagged with the town's ZIP wins
+          // outright. No candidates at all: honest town-center fallback.
+          var candidates = [];
+          if (nearby && nearby.json) {
+            (nearby.json.elements || []).forEach(function (el) {
+              if (!el.tags || el.tags.amenity !== "post_office") return;
+              var elLat = typeof el.lat === "number" ? el.lat : (el.center && el.center.lat);
+              var elLon = typeof el.lon === "number" ? el.lon : (el.center && el.center.lon);
+              if (typeof elLat !== "number" || typeof elLon !== "number") return;
+              candidates.push({
+                lat: elLat, lon: elLon, name: poName(el.tags),
+                postcode: el.tags["addr:postcode"] || null
+              });
+            });
+          }
+          if (candidates.length) {
+            var ref = (nearby && nearby.zipPoint) || streetCentroid(compact, center);
+            var pool = candidates;
+            if (nearby && nearby.zip) {
+              var zipMatch = pool.filter(function (c) { return c.postcode === nearby.zip; });
+              if (zipMatch.length) pool = zipMatch;
+            }
+            pool = pool.slice().sort(function (a, b) {
+              return haversineM(ref.lat, ref.lon, a.lat, a.lon) -
+                     haversineM(ref.lat, ref.lon, b.lat, b.lon);
+            });
+            var best = pool[0];
+            po = {
+              lat: best.lat, lon: best.lon, name: best.name,
+              found: true, nearby: true,
+              distM: Math.round(haversineM(center.lat, center.lon, best.lat, best.lon)),
+              zip: (nearby && nearby.zip) || null,
+              viaZip: !!((nearby && nearby.zipPoint) ||
+                         (nearby && nearby.zip && best.postcode === nearby.zip)),
+              lookupFailed: false
+            };
+          } else {
+            po = {
+              lat: center.lat, lon: center.lon, name: "",
+              found: false, nearby: false, distM: null,
+              zip: (nearby && nearby.zip) || null, viaZip: false,
+              lookupFailed: !!(nearby && nearby.lookupFailed)
+            };
+          }
         }
 
         return {
-          v: 1,
+          v: 2,
           query: query,
           displayName: place.display_name || shortNameOf(place),
           shortName: shortNameOf(place),
@@ -783,8 +936,24 @@
             if (p[1] < minLon) minLon = p[1]; if (p[1] > maxLon) maxLon = p[1];
           });
         });
-        minLat = Math.min(minLat, data.po.lat); maxLat = Math.max(maxLat, data.po.lat);
-        minLon = Math.min(minLon, data.po.lon); maxLon = Math.max(maxLon, data.po.lon);
+        /* Frame the town plus the post office when it's reasonably close:
+           a neighboring office a few miles over the line (Washington's
+           carriers come in from Becket) belongs in the picture. One far
+           away relative to the town would shrink the town to a postage
+           stamp, so past the cap the frame stays on the town and carriers
+           enter from the map edge, in the office's direction. Cap: the
+           office may sit beyond the street extent by up to max(1.5 km,
+           45% of the town's diagonal), and never more than 20 km beyond. */
+        var townDiagM = haversineM(minLat, minLon, maxLat, maxLon);
+        var clampLat = Math.max(minLat, Math.min(maxLat, data.po.lat));
+        var clampLon = Math.max(minLon, Math.min(maxLon, data.po.lon));
+        var poBeyondM = haversineM(data.po.lat, data.po.lon, clampLat, clampLon);
+        var includePO = !data.po.found ||
+          poBeyondM <= Math.min(20000, Math.max(1500, townDiagM * 0.45));
+        if (includePO) {
+          minLat = Math.min(minLat, data.po.lat); maxLat = Math.max(maxLat, data.po.lat);
+          minLon = Math.min(minLon, data.po.lon); maxLon = Math.max(maxLon, data.po.lon);
+        }
         var padLat = (maxLat - minLat) * 0.04 + 0.0008, padLon = (maxLon - minLon) * 0.04 + 0.0008;
         minLat -= padLat; maxLat += padLat; minLon -= padLon; maxLon += padLon;
 
@@ -801,13 +970,35 @@
         function project(lat, lon) {
           return [(mercX(lon) - x0) / (x1 - x0) * MW, (mercY(lat) - y0) / (y1 - y0) * MH];
         }
-        var poPx = project(data.po.lat, data.po.lon);
+        function unproject(px, py) {
+          var mx = x0 + px / MW * (x1 - x0), my = y0 + py / MH * (y1 - y0);
+          return {
+            lat: (2 * Math.atan(Math.exp((0.5 - my) * 2 * Math.PI)) - Math.PI / 2) * 180 / Math.PI,
+            lon: mx * 360 - 180
+          };
+        }
+        var poPx, depotLat = data.po.lat, depotLon = data.po.lon;
+        var depotEdge = false, depotDir = null;
+        if (includePO) {
+          poPx = project(data.po.lat, data.po.lon);
+        } else {
+          // Entry point inset from the frame edge, toward the real office;
+          // routes start and end here so the drive-in stays on the map.
+          var rawPx = project(data.po.lat, data.po.lon);
+          poPx = [Math.max(36, Math.min(MW - 36, rawPx[0])),
+                  Math.max(36, Math.min(MH - 36, rawPx[1]))];
+          var entry = unproject(poPx[0], poPx[1]);
+          depotLat = entry.lat; depotLon = entry.lon; depotEdge = true;
+          var dvx = rawPx[0] - poPx[0], dvy = rawPx[1] - poPx[1];
+          var dvl = Math.hypot(dvx, dvy) || 1;
+          depotDir = [dvx / dvl, dvy / dvl];
+        }
 
         var rand = seededRand(hashStr(normKey(data.shortName)));
         var territories = groups.map(function (g) {
           var cxm = 0, cym = 0, tot = 0;
           g.forEach(function (s) { cxm += s.mx * s.len; cym += s.my * s.len; tot += s.len; });
-          return { streets: g, len: tot, distPO: Math.hypot(cxm / tot - (data.po.lon - lon0) * kx, cym / tot - (data.po.lat - lat0) * ky) };
+          return { streets: g, len: tot, distPO: Math.hypot(cxm / tot - (depotLon - lon0) * kx, cym / tot - (depotLat - lat0) * ky) };
         });
         // Farthest territories leave first.
         territories.sort(function (a, b) { return b.distPO - a.distPO; });
@@ -818,7 +1009,7 @@
           // Nearest-neighbor sweep: always work the closest remaining street.
           var remaining = t.streets.slice();
           var legs = [];
-          var curLat = data.po.lat, curLon = data.po.lon;
+          var curLat = depotLat, curLon = depotLon;
           while (remaining.length) {
             var bi = 0, bDist = 1e18, bFlip = false;
             for (var i = 0; i < remaining.length; i++) {
@@ -832,15 +1023,16 @@
             var street = remaining.splice(bi, 1)[0];
             var ordered = bFlip ? street.pts.slice().reverse() : street.pts;
             if (bDist > 25) {
-              legs.push({ type: "t", cls: null, geo: [[curLat, curLon], ordered[0]], len: bDist });
+              legs.push({ type: "t", cls: null, geo: [[curLat, curLon], ordered[0]], len: bDist,
+                          isDepot: legs.length === 0 });
             }
             legs.push({ type: "d", cls: street.cls, geo: ordered, len: street.len });
             totalStops += street.len / (SPACING[street.cls] || 40);
             var end = ordered[ordered.length - 1];
             curLat = end[0]; curLon = end[1];
           }
-          var backDist = haversineM(curLat, curLon, data.po.lat, data.po.lon);
-          if (backDist > 25) legs.push({ type: "t", cls: null, geo: [[curLat, curLon], [data.po.lat, data.po.lon]], len: backDist });
+          var backDist = haversineM(curLat, curLon, depotLat, depotLon);
+          if (backDist > 25) legs.push({ type: "t", cls: null, geo: [[curLat, curLon], [depotLat, depotLon]], len: backDist, isDepot: true });
 
           var pace = 2.45 + rand() * 0.65; // km/h delivering, stops included
           var dep = 508 + (territories.length > 1 ? (idx / (territories.length - 1)) * spread : 0) + rand() * 4;
@@ -885,6 +1077,7 @@
 
         return {
           routes: routes, MW: MW, MH: MH, aspect: aspect, poPx: poPx,
+          depotEdge: depotEdge, depotDir: depotDir,
           bounds: { minLat: minLat, maxLat: maxLat, minLon: minLon, maxLon: maxLon, x0: x0, x1: x1, y0: y0, y1: y1 },
           streetMiles: streetMiles, totalDeliverM: totalM, totalStops: totalStops, totalPts: totalPts
         };
@@ -934,7 +1127,7 @@
       }
       function phaseFor(m, out) {
         if (!town) return "Waiting for a town";
-        var home = town.po.found ? "the post office" : "town center";
+        var home = town.po.found ? (town.po.name || "the post office") : "town center";
         if (m < 510) return "Casing mail at " + home;
         if (m < 555) return "Carriers fanning out";
         if (m < 720) return "Downtown loops, neighborhood sweeps";
@@ -1004,7 +1197,7 @@
         var deliveredM = 0, stops = 0, out = 0;
         var carriers = [];
         sim.routes.forEach(function (r, idx) {
-          var litPts = [], pos = null, state = "waiting";
+          var litPts = [], trailPts = [], pos = null, state = "waiting";
           if (simMin >= r.dep && simMin <= r.end) { out++; state = "out"; }
           if (simMin > r.end) state = "back";
           if (r.lunchAt !== null && simMin >= r.lunchAt && simMin < r.lunchAt + LUNCH_MIN) state = "lunch";
@@ -1014,6 +1207,7 @@
                 litPts.push(l.pts); deliveredM += l.len;
                 stops += l.len / (SPACING[l.cls] || 40);
               }
+              if (l.isDepot) trailPts.push(l.pts);
               pos = l.pts[l.pts.length - 1];
             } else if (simMin > l.start) {
               var frac = l.dur > 0 ? (simMin - l.start) / l.dur : 1;
@@ -1022,9 +1216,19 @@
                 litPts.push(pp); deliveredM += l.len * frac;
                 stops += l.len * frac / (SPACING[l.cls] || 40);
               }
+              if (l.isDepot) trailPts.push(pp);
               pos = pp[pp.length - 1];
             }
           });
+          if (trailPts.length) {
+            // The drive in from the office (and back at day's end), dashed
+            // so it reads as travel, not delivery.
+            ctx.beginPath(); trailPts.forEach(function (tp) { tracePath(ctx, tp); });
+            ctx.setLineDash([5 * wf, 5 * wf]);
+            ctx.strokeStyle = r.color; ctx.globalAlpha = 0.38;
+            ctx.lineWidth = 1.25 * wf; ctx.stroke();
+            ctx.globalAlpha = 1; ctx.setLineDash([]);
+          }
           if (litPts.length) {
             if (!heavy) {
               ctx.beginPath(); litPts.forEach(function (p) { tracePath(ctx, p); });
@@ -1049,6 +1253,23 @@
         ctx.beginPath();
         ctx.arc(sim.poPx[0], sim.poPx[1], 2.6 * wf, 0, Math.PI * 2);
         ctx.fillStyle = "#ffffff"; ctx.fill();
+        if (sim.depotEdge && sim.depotDir) {
+          var ax = sim.poPx[0] + sim.depotDir[0] * 12 * wf;
+          var ay = sim.poPx[1] + sim.depotDir[1] * 12 * wf;
+          var bx = sim.poPx[0] + sim.depotDir[0] * 30 * wf;
+          var by = sim.poPx[1] + sim.depotDir[1] * 30 * wf;
+          var pxv = -sim.depotDir[1], pyv = sim.depotDir[0];
+          ctx.beginPath();
+          ctx.moveTo(ax, ay); ctx.lineTo(bx, by);
+          ctx.moveTo(bx, by);
+          ctx.lineTo(bx - sim.depotDir[0] * 9 * wf + pxv * 4.5 * wf,
+                     by - sim.depotDir[1] * 9 * wf + pyv * 4.5 * wf);
+          ctx.moveTo(bx, by);
+          ctx.lineTo(bx - sim.depotDir[0] * 9 * wf - pxv * 4.5 * wf,
+                     by - sim.depotDir[1] * 9 * wf - pyv * 4.5 * wf);
+          ctx.strokeStyle = "rgba(255,255,255,0.9)";
+          ctx.lineWidth = 1.8 * wf; ctx.stroke();
+        }
 
         if (showDots) {
           carriers.forEach(function (c) {
@@ -1140,13 +1361,27 @@
         renderTiles();
 
         var poLabel = $("polabel");
-        poLabel.textContent = data.po.found
-          ? (data.po.name || "Post office")
-          : "Town center — no post office in map data";
+        var poNameText = data.po.name || "Nearest post office";
+        poLabel.textContent = !data.po.found
+          ? "Town center — no post office mapped nearby"
+          : data.po.nearby
+            ? (sim.depotEdge ? "From " + poNameText : poNameText + " — carriers come in from here")
+            : (data.po.name || "Post office");
         poLabel.style.display = "block";
-        var labelX = sim.poPx[0] / sim.MW * 100;
-        poLabel.style.left = Math.min(labelX, 72) + "%";
-        poLabel.style.top = (sim.poPx[1] / sim.MH * 100) + "%";
+        var labelXPct = sim.poPx[0] / sim.MW * 100;
+        var labelYPct = sim.poPx[1] / sim.MH * 100;
+        var labelWPct = frame.clientWidth ? poLabel.offsetWidth / frame.clientWidth * 100 : 40;
+        var flipLabel = labelXPct + 2 + labelWPct > 98;
+        poLabel.style.left = (flipLabel
+          ? Math.max(labelWPct + 2, Math.min(labelXPct, 98))
+          : Math.max(2, labelXPct)) + "%";
+        var labelHPct = frame.clientHeight && poLabel.offsetHeight
+          ? poLabel.offsetHeight / frame.clientHeight * 100 : 6;
+        var halfLabelH = labelHPct / 2 + 1;
+        poLabel.style.top = Math.max(halfLabelH, Math.min(labelYPct, 100 - halfLabelH)) + "%";
+        poLabel.style.transform = flipLabel
+          ? "translate(calc(-100% - 10px), -50%)"
+          : "translate(10px, -50%)";
 
         var miles = Math.round(sim.streetMiles);
         var stops = Math.round(sim.totalStops).toLocaleString("en-US");
@@ -1154,7 +1389,11 @@
         $("townline").innerHTML = "<strong>" + esc(data.shortName) + "</strong> " +
           "<span class=\"facts\">— " + carriers + " modeled carrier" + (carriers === 1 ? "" : "s") +
           " · " + miles.toLocaleString("en-US") + " street-miles · ~" + stops + " modeled stops" +
-          (data.po.found ? " · out of " + esc(data.po.name || "the post office") : " · out of the town center (no post office in the map data)") +
+          (!data.po.found
+            ? " · out of the town center (no post office mapped nearby)"
+            : data.po.nearby
+              ? " · carriers come in from " + esc(poNameText)
+              : " · out of " + esc(data.po.name || "the post office")) +
           (data.sampled ? " · big-city sample of streets" : "") +
           (fromCache ? " · saved in your browser" : "") + "</span>";
         $("townline").className = "townline show";
@@ -1166,16 +1405,33 @@
           " street from <strong>OpenStreetMap</strong> — about <strong>" + miles.toLocaleString("en-US") +
           " street-miles</strong> of residential streets, arterials, and rural roads inside the town boundary" +
           (data.sampled ? " (a sampled subset, because this city is enormous)" : "") + ".";
-        $("note-po").innerHTML = data.po.found
-          ? "The starting point is real too: carriers leave from <strong>" + esc(data.po.name || "the post office") +
-            "</strong> as mapped in OpenStreetMap."
-          : "No post office for " + esc(data.name) + " is mapped in OpenStreetMap, so carriers start from the " +
-            "<strong>town center</strong> — the map labels it honestly rather than inventing a building.";
+        $("note-po").innerHTML = !data.po.found
+          ? "No post office for " + esc(data.name) + " is mapped in OpenStreetMap, in town or in the surrounding area, so carriers start from the " +
+            "<strong>town center</strong> — the map labels it honestly rather than inventing a building."
+          : data.po.nearby
+            ? esc(data.name) + " has no post office of its own in OpenStreetMap" +
+              (data.po.zip
+                ? " — its ZIP code, <strong>" + esc(data.po.zip) + "</strong>, is served from over the town line"
+                : " — its mail rolls in from a neighboring town") +
+              ". Carriers come in from <strong>" + esc(poNameText) + "</strong>, the nearest post office in the map data" +
+              (data.po.viaZip ? " to that ZIP code area" : "") +
+              (data.po.distM != null ? ", about " + fmtMiles(data.po.distM) + " from the town center" : "") +
+              (sim.depotEdge
+                ? " — far enough that the map stays framed on " + esc(data.name) +
+                  " and carriers enter from the edge, in its direction"
+                : "") +
+              ". USPS doesn't publish which office serves which town, so for some towns the real serving office may differ from the nearest one on the map."
+            : "The starting point is real too: carriers leave from <strong>" + esc(data.po.name || "the post office") +
+              "</strong> as mapped in OpenStreetMap. (USPS doesn't publish which office serves which town; where a town has no office of its own, this page uses the nearest one in the map data, which for some towns may differ from the real serving office.)";
         $("note-modeled").innerHTML = "Everything USPS doesn't publish: the territories, the order streets are worked, and the timing. " +
           esc(data.name) + " is divided into <strong>" + carriers + " territories</strong> of roughly equal street mileage — scaled from Pittsfield's 253 street-miles and 32 carriers — each swept loop by loop at a pace that includes stops, with a half-hour lunch in the middle.";
         $("legend").innerHTML = "Each color is one modeled carrier's territory. <span class=\"dot\"></span> is the carrier; the <span class=\"ring\"></span> is " +
-          (data.po.found ? esc(data.po.name || "the post office") : "the town center") +
-          ". A hollow dot is on lunch. Turn the basemap off for the pure street-art version.";
+          (!data.po.found
+            ? "the town center"
+            : data.po.nearby
+              ? esc(poNameText) + ", where carriers come in from"
+              : esc(data.po.name || "the post office")) +
+          ". Dashed lines are the drive out from the office and back. A hollow dot is on lunch. Turn the basemap off for the pure street-art version.";
 
         playBtn.disabled = false;
         $("btn-restart").disabled = false;
@@ -1276,15 +1532,50 @@
                 : "The map servers are busy — trying another one (" + attempt + " of " + total + ")…";
               progress(statusEl.dataset.msg);
             }).then(function (json) {
-              statusEl.dataset.msg = "Carving " + shortNameOf(place) + " into carrier territories…";
+              function finish(nearby) {
+                statusEl.dataset.msg = "Carving " + shortNameOf(place) + " into carrier territories…";
+                progress(statusEl.dataset.msg);
+                return yieldFrame().then(function () {
+                  if (cancelledByUser) { var e = new Error("cancelled"); e.cancelled = true; throw e; }
+                  var data = processTown(place, json, query, nearby);
+                  // A failed nearest-office lookup isn't cached: the next
+                  // visit should get another chance at the real start point.
+                  if (!data.po.lookupFailed) {
+                    cachePut(query, data);
+                    cachePut(data.shortName, data);
+                  }
+                  presentTown(data, false);
+                  updateUrl(query);
+                  if (data.po.lookupFailed) {
+                    setStatus("Drew " + esc(data.shortName) + " from the town center — the map servers didn't answer the search for the nearest post office this time. Draw the town again later and it will retry that search.");
+                  } else {
+                    clearStatus();
+                  }
+                });
+              }
+              if (hasPostOffice(json) || !hasStreets(json)) return finish(null);
+              // No post office inside the boundary: many small towns are
+              // served from a neighboring office (Washington, MA from
+              // Becket). One wider search, same generation, same budget.
+              statusEl.dataset.msg = "No post office in " + shortNameOf(place) +
+                " — finding the nearest one its carriers would come in from…";
               progress(statusEl.dataset.msg);
-              return yieldFrame().then(function () {
-                var data = processTown(place, json, query);
-                cachePut(query, data);
-                cachePut(data.shortName, data);
-                presentTown(data, false);
-                updateUrl(query);
-                clearStatus();
+              var zip = place.address && /^\d{5}$/.test(place.address.postcode || "")
+                ? place.address.postcode : null;
+              var zipPromise = zip ? geocodePostcode(zip, place) : Promise.resolve(null);
+              return zipPromise.then(function (zipPoint) {
+                if (cancelledByUser) { var e = new Error("cancelled"); e.cancelled = true; throw e; }
+                return fetchNearbyPostOffices(place, function (attempt, total) {
+                  if (attempt > 1) {
+                    statusEl.dataset.msg = "The map servers are busy — trying another one (" + attempt + " of " + total + ")…";
+                    progress(statusEl.dataset.msg);
+                  }
+                }).then(function (nearJson) {
+                  return finish({ json: nearJson, zip: zip, zipPoint: zipPoint, lookupFailed: false });
+                }, function (err) {
+                  if (err && err.cancelled) throw err;
+                  return finish({ json: null, zip: zip, zipPoint: zipPoint, lookupFailed: true });
+                });
               });
             });
           });
