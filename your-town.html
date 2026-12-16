@@ -240,7 +240,7 @@
             </div>
             <div class="polabel" id="polabel"></div>
           </div>
-          <p class="attrib">Streets, boundary, and post office © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL). Basemap © OpenStreetMap contributors © <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>.</p>
+          <p class="attrib">Streets, boundary, and post office © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL). Basemap: Esri, HERE, Garmin, © OpenStreetMap contributors, and the GIS user community.</p>
         </div>
 
         <aside class="panel">
@@ -904,15 +904,15 @@
         var tx0 = Math.floor(b.x0 * n), tx1 = Math.floor(b.x1 * n);
         var ty0 = Math.floor(b.y0 * n), ty1 = Math.floor(b.y1 * n);
         if ((tx1 - tx0 + 1) * (ty1 - ty0 + 1) > 80) return; // safety; street art still draws
-        var subs = ["a", "b", "c", "d"];
         for (var tx = tx0; tx <= tx1; tx++) {
           for (var ty = ty0; ty <= ty1; ty++) {
             if (ty < 0 || ty >= n) continue;
             var img = document.createElement("img");
             img.alt = "";
             img.loading = "lazy";
-            img.src = "https://" + subs[Math.abs(tx + ty) % 4] + ".basemaps.cartocdn.com/dark_all/" +
-              z + "/" + ((tx % n) + n) % n + "/" + ty + ".png";
+            // Esri World Dark Gray Canvas (keyless; note tile order is z/y/x)
+            img.src = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/" +
+              z + "/" + ty + "/" + ((tx % n) + n) % n;
             img.style.left = ((tx / n - b.x0) / (b.x1 - b.x0) * 100) + "%";
             img.style.top = ((ty / n - b.y0) / (b.y1 - b.y0) * 100) + "%";
             img.style.width = (1 / n / (b.x1 - b.x0) * 100) + "%";
