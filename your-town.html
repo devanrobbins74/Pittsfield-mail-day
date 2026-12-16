@@ -1,0 +1,1392 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>Mail Day — Your Town</title>
+    <meta name="description" content="Type in your town and watch a simulated USPS delivery day light up its real streets, carrier by carrier. Real streets and post office from OpenStreetMap; territories and timing modeled — data art, not tracking." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Mail Day — Your Town" />
+    <meta property="og:description" content="One simulated mail delivery day over your town's real street network. Carriers fan out from the post office in the morning and the whole town lights up by mid-afternoon." />
+    <meta property="og:url" content="https://devanrobbins74.github.io/Pittsfield-mail-day/your-town.html" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Mail Day — Your Town" />
+    <meta name="twitter:description" content="Type in your town and watch a simulated mail delivery day light up its real streets." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet" />
+    <style>
+      button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2.25rem; }
+      body { padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)); }
+      * { box-sizing: border-box; }
+      :root {
+        --bg: #eef1f3;
+        --panel: #ffffff;
+        --ink: #14242e;
+        --ink-2: #4a5f6b;
+        --line: #d3dde2;
+        --postal: #004b87;
+        --postal-ink: #ffffff;
+        --red: #c8102e;
+        --chip: rgba(9, 26, 34, 0.78);
+        --chip-ink: #f2f7f9;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0a161d;
+          --panel: #10222c;
+          --ink: #e8f0f3;
+          --ink-2: #9db4be;
+          --line: #213945;
+          --postal: #2f7fc4;
+        }
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: "Libre Franklin", -apple-system, "Segoe UI", sans-serif;
+        line-height: 1.5;
+      }
+      .wrap { max-width: 1240px; margin: 0 auto; padding: 20px 18px 40px; }
+      header { max-width: 860px; }
+      h1 { font-size: clamp(1.9rem, 4.5vw, 3rem); font-weight: 800; letter-spacing: -0.02em; margin: 0 0 8px; line-height: 1.05; }
+      .lede { font-size: 1.05rem; color: var(--ink-2); margin: 0; }
+      .lede strong { color: var(--ink); }
+      .lede a { color: var(--postal); font-weight: 600; }
+      .stripe {
+        height: 7px; margin: 18px 0 20px; border-radius: 3px;
+        background: repeating-linear-gradient(115deg,
+          var(--red) 0 16px, transparent 16px 24px,
+          var(--postal) 24px 40px, transparent 40px 48px);
+        opacity: 0.85;
+      }
+
+      .finder {
+        background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+        padding: 16px; margin-bottom: 20px;
+      }
+      .finder form { display: flex; gap: 8px; flex-wrap: wrap; }
+      .finder label { flex-basis: 100%; font-weight: 800; font-size: 1rem; }
+      .finder input[type="text"] {
+        flex: 1 1 240px; font: inherit; font-size: 1.05rem; color: var(--ink);
+        background: var(--bg); border: 1px solid var(--line); border-radius: 9px;
+        padding: 10px 14px; min-height: 2.75rem;
+      }
+      .finder input[type="text"]:focus-visible { outline: 2px solid var(--postal); outline-offset: 1px; }
+      button {
+        font: inherit; font-weight: 600; cursor: pointer;
+        border: 1px solid var(--line); background: transparent; color: var(--ink);
+        border-radius: 9px; padding: 8px 14px;
+      }
+      button:hover { border-color: var(--ink-2); }
+      button:disabled { opacity: 0.45; cursor: default; }
+      button:disabled:hover { border-color: var(--line); }
+      button.primary { background: var(--postal); border-color: var(--postal); color: var(--postal-ink); }
+      button.primary:disabled:hover { border-color: var(--postal); }
+      .finder .go { min-height: 2.75rem; padding: 10px 22px; font-size: 1.02rem; }
+      .examples { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+      .examples .ex-label { font-size: 0.85rem; color: var(--ink-2); }
+      .examples button { border-radius: 999px; padding: 6px 14px; font-size: 0.9rem; min-height: 2.25rem; }
+      .budget { margin: 12px 0 0; font-size: 0.86rem; color: var(--ink-2); }
+      .budget strong { color: var(--ink); font-family: "IBM Plex Mono", ui-monospace, monospace; font-weight: 600; }
+      .status { margin: 12px 0 0; font-size: 0.95rem; display: none; }
+      .status.show { display: block; }
+      .status .spin {
+        display: inline-block; width: 0.85em; height: 0.85em; margin-right: 8px;
+        border: 2px solid var(--line); border-top-color: var(--postal);
+        border-radius: 50%; vertical-align: -0.1em;
+        animation: spin 0.9s linear infinite;
+      }
+      @keyframes spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) { .status .spin { animation: none; } }
+      .status.error { color: var(--red); font-weight: 600; }
+      .status .retry { margin-left: 10px; }
+      .chooser { margin-top: 12px; display: none; }
+      .chooser.show { display: block; }
+      .chooser p { margin: 0 0 8px; font-weight: 600; }
+      .chooser .opts { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+      .chooser button { text-align: left; }
+
+      .townline { display: none; margin: 0 0 12px; font-size: 1.02rem; }
+      .townline.show { display: block; }
+      .townline strong { font-size: 1.15rem; }
+      .townline .facts { color: var(--ink-2); }
+
+      .main { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 20px; align-items: start; }
+      @media (max-width: 900px) { .main { grid-template-columns: minmax(0, 1fr); } }
+
+      .mapframe {
+        position: relative; aspect-ratio: 920 / 1020; width: 100%;
+        background: #0d2028; border-radius: 14px; overflow: hidden;
+        border: 1px solid var(--line);
+      }
+      .mapframe .tiles { position: absolute; inset: 0; transition: opacity 0.35s ease; }
+      .mapframe .tiles img { position: absolute; display: block; }
+      .mapframe.no-basemap .tiles { opacity: 0; }
+      .mapframe canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+      .placeholder {
+        position: absolute; inset: 0; z-index: 2;
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        text-align: center; padding: 24px; color: #cfe0e7;
+        background:
+          radial-gradient(ellipse 70% 45% at 50% 42%, rgba(47, 127, 196, 0.16), transparent 70%),
+          #0d2028;
+      }
+      .placeholder .big { font-size: clamp(1.4rem, 3.5vw, 2.1rem); font-weight: 800; letter-spacing: -0.01em; color: #f2f7f9; margin: 0 0 8px; }
+      .placeholder p { margin: 0; max-width: 42ch; font-size: 0.98rem; }
+      .placeholder .ring-demo {
+        width: 14px; height: 14px; border-radius: 50%; margin-bottom: 18px;
+        border: 2px solid #fff; background: #33565f;
+        box-shadow: 0 0 0 7px rgba(255,255,255,0.12), 0 0 0 16px rgba(255,255,255,0.05);
+      }
+      .clockchip {
+        position: absolute; top: 12px; left: 12px; z-index: 3;
+        background: var(--chip); color: var(--chip-ink);
+        border-radius: 10px; padding: 8px 12px 7px; backdrop-filter: blur(4px);
+        pointer-events: none;
+      }
+      .clockchip .time { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 1.55rem; font-weight: 600; line-height: 1.05; }
+      .clockchip .phase { font-size: 0.8rem; opacity: 0.85; margin-top: 2px; }
+      .polabel {
+        position: absolute; z-index: 3; transform: translate(10px, -50%);
+        background: var(--chip); color: var(--chip-ink);
+        font-size: 0.72rem; font-weight: 600; letter-spacing: 0.02em;
+        padding: 3px 8px; border-radius: 999px; pointer-events: none; white-space: nowrap;
+        display: none;
+      }
+      .attrib { font-size: 0.75rem; color: var(--ink-2); margin-top: 8px; }
+      .attrib a { color: inherit; }
+
+      .panel {
+        background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+        padding: 16px; display: flex; flex-direction: column; gap: 16px;
+      }
+      .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
+      .stat .v { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 1.45rem; font-weight: 600; line-height: 1.1; }
+      .stat .k { font-size: 0.78rem; color: var(--ink-2); margin-top: 2px; }
+      .progress { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+      .progress > div { height: 100%; width: 0%; background: var(--postal); border-radius: 3px; }
+      .controls { display: flex; flex-direction: column; gap: 12px; }
+      .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+      .controls .primary { flex: 1; }
+      button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+      .seg { display: flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+      .seg button { border: 0; border-radius: 0; padding: 8px 11px; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0.85rem; }
+      .seg button[aria-pressed="true"] { background: var(--postal); color: var(--postal-ink); }
+      .ctl-label { font-size: 0.78rem; font-weight: 600; color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.06em; }
+      input[type="range"] { width: 100%; accent-color: var(--postal); margin: 0; }
+      .scrub-times { display: flex; justify-content: space-between; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0.75rem; color: var(--ink-2); }
+      .legend { font-size: 0.88rem; color: var(--ink-2); margin: 0; }
+      .legend .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #fff; border: 2px solid #e8a33d; vertical-align: -1px; margin-right: 2px; }
+      .legend .ring { display: inline-block; width: 9px; height: 9px; border-radius: 50%; border: 2px solid #fff; background: #33565f; vertical-align: -1px; margin-right: 2px; }
+
+      .notes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 28px; }
+      @media (max-width: 900px) { .notes { grid-template-columns: 1fr; } }
+      .notes h2 { font-size: 1rem; font-weight: 800; margin: 0 0 6px; }
+      .notes p { margin: 0 0 8px; color: var(--ink-2); font-size: 0.94rem; }
+      .notes strong { color: var(--ink); }
+      .notes a { color: var(--postal); font-weight: 600; }
+      footer { margin-top: 26px; font-size: 0.8rem; color: var(--ink-2); border-top: 1px solid var(--line); padding-top: 12px; }
+      footer a { color: inherit; }
+      .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <h1>Mail Day — Your Town</h1>
+        <p class="lede">USPS will never publish the live map of its trucks — so this is the next best thing: <strong>one simulated delivery day in your town</strong>, run over its real street network. Type in a municipality and watch modeled carriers fan out from the post office in the morning until the whole town lights up, street by street, by mid-afternoon. Sibling of <a href="https://devanrobbins74.github.io/Pittsfield-mail-day/">Pittsfield Mail Day</a>, the original.</p>
+      </header>
+      <div class="stripe" aria-hidden="true"></div>
+
+      <section class="finder" aria-label="Find your town">
+        <form id="town-form">
+          <label for="town-input">Your town</label>
+          <input type="text" id="town-input" name="town" placeholder="e.g. North Adams, MA" autocomplete="off" autocapitalize="words" spellcheck="false" maxlength="120" />
+          <button type="submit" class="primary go" id="town-go">Draw my town</button>
+        </form>
+        <div class="examples">
+          <span class="ex-label">Try one:</span>
+          <button type="button" data-town="Pittsfield, MA">Pittsfield, MA</button>
+          <button type="button" data-town="North Adams, MA">North Adams, MA</button>
+          <button type="button" data-town="Washington, MA">Washington, MA</button>
+        </div>
+        <p class="budget" id="budget-line"></p>
+        <p class="status" id="status" role="status" aria-live="polite"></p>
+        <div class="chooser" id="chooser">
+          <p id="chooser-q">Which one did you mean?</p>
+          <div class="opts" id="chooser-opts"></div>
+        </div>
+      </section>
+
+      <p class="townline" id="townline"></p>
+
+      <div class="main">
+        <div>
+          <div class="mapframe" id="mapframe">
+            <div class="tiles" id="tiles" aria-hidden="true"></div>
+            <canvas id="cv" role="img" aria-label="Animated simulation map. Enter a town above to draw its simulated mail delivery day."></canvas>
+            <div class="placeholder" id="placeholder">
+              <div class="ring-demo" aria-hidden="true"></div>
+              <p class="big">Your town goes here</p>
+              <p>Enter a municipality above — or tap an example — and this frame fills with its real streets, then a day of mail lights them up.</p>
+            </div>
+            <div class="clockchip">
+              <div class="time" id="clock">8:00 AM</div>
+              <div class="phase" id="phase">Waiting for a town</div>
+            </div>
+            <div class="polabel" id="polabel"></div>
+          </div>
+          <p class="attrib">Streets, boundary, and post office © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL). Basemap © OpenStreetMap contributors © <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>.</p>
+        </div>
+
+        <aside class="panel">
+          <div class="stats">
+            <div class="stat"><div class="v" id="st-out">—</div><div class="k">carriers out on route</div></div>
+            <div class="stat"><div class="v" id="st-pct">—</div><div class="k">of streets lit</div></div>
+            <div class="stat"><div class="v" id="st-mi">—</div><div class="k">street-miles delivered</div></div>
+            <div class="stat"><div class="v" id="st-stops">—</div><div class="k">modeled stops made</div></div>
+          </div>
+          <div class="progress" aria-hidden="true"><div id="prog"></div></div>
+
+          <div class="controls">
+            <div class="row">
+              <button class="primary" id="btn-play" disabled>Play</button>
+              <button id="btn-restart" disabled>Restart day</button>
+            </div>
+            <div>
+              <label class="ctl-label" for="scrub">Scrub the day</label>
+              <input type="range" id="scrub" min="480" max="960" step="0.5" value="480" disabled />
+              <div class="scrub-times"><span>8:00 AM</span><span>noon</span><span>4:00 PM</span></div>
+            </div>
+            <div class="row">
+              <span class="ctl-label" id="speed-label">Speed</span>
+              <div class="seg" role="group" aria-labelledby="speed-label" id="speeds">
+                <button data-speed="0.5" aria-pressed="false">½×</button>
+                <button data-speed="1" aria-pressed="true">1×</button>
+                <button data-speed="2" aria-pressed="false">2×</button>
+                <button data-speed="4" aria-pressed="false">4×</button>
+              </div>
+            </div>
+            <div class="row">
+              <button id="tgl-streets" aria-pressed="true">Unlit streets</button>
+              <button id="tgl-dots" aria-pressed="true">Carriers</button>
+              <button id="tgl-base" aria-pressed="true">Basemap</button>
+            </div>
+            <div class="row">
+              <button id="btn-copy" disabled>Copy link to this town</button>
+            </div>
+          </div>
+
+          <p class="legend" id="legend">Each color will be one modeled carrier's territory. <span class="dot"></span> is the carrier; the <span class="ring"></span> is the post office. A hollow dot is on lunch. Turn the basemap off for the pure street-art version.</p>
+        </aside>
+      </div>
+
+      <section class="notes">
+        <div>
+          <h2>What's real</h2>
+          <p id="note-real">The streets. Every line that lights up is an actual street from <strong>OpenStreetMap</strong>, fetched live for the town you name — residential streets, arterials, and rural roads inside its boundary.</p>
+          <p id="note-po">The starting point is real too, when the map data has it: carriers leave from the town's <strong>post office</strong> as mapped in OpenStreetMap. If no post office is mapped there, they start from the town center and the map says so.</p>
+        </div>
+        <div>
+          <h2>What's modeled</h2>
+          <p id="note-modeled">Everything USPS doesn't publish: how many carriers, their territories, the order streets are worked, and the timing. The town is divided into territories of roughly equal street mileage — scaled from Pittsfield's 253 street-miles and 32 carriers — each swept loop by loop at a pace that includes stops, with a half-hour lunch in the middle.</p>
+          <p>Stop counts are estimated from street length and typical house spacing, not address data. USPS does not publish carrier GPS; <strong>no real carrier, route, or delivery is depicted</strong>. This is data art, not tracking.</p>
+        </div>
+        <div>
+          <h2>Free data, fair use</h2>
+          <p>This page runs on free public map data from <strong>OpenStreetMap</strong> and its community servers. To stay within their fair-use limits, each browser can generate a limited number of new towns per day — the count by the search box is yours. Towns you've already generated are saved in your browser and always play instantly, limit or no limit.</p>
+          <p>That cap is per browser, honestly: a static page like this one can't count all its visitors, so it governs itself instead — one town at a time, spaced-out requests, and a polite backoff if the servers are busy.</p>
+        </div>
+      </section>
+
+      <footer>
+        Street data © OpenStreetMap contributors, available under the Open Database License. Territories, sequences, and times are modeled, not USPS data. The flagship piece is <a href="https://devanrobbins74.github.io/Pittsfield-mail-day/">Pittsfield Mail Day</a> — same art, one beloved city, drawn in full.
+      </footer>
+    </div>
+    <script>
+      "use strict";
+
+      /* ---------- constants ---------- */
+      var DAY_START = 480, DAY_END = 960; // 8:00 AM - 4:00 PM, sim minutes
+      var TRAVEL_KMH = 24, LUNCH_MIN = 30;
+      var MILES_PER_CARRIER = 253 / 32; // Pittsfield ratio
+      var MIN_CARRIERS = 2, MAX_CARRIERS = 120;
+      var MAX_STREETS = 30000; // sampling cap for huge cities
+      var SPACING = { // meters per modeled stop, by street class
+        residential: 16, living_street: 16, pedestrian: 25, unclassified: 45,
+        tertiary: 38, tertiary_link: 60, secondary: 55, secondary_link: 70,
+        primary: 65, primary_link: 90
+      };
+      var HIGHWAYS = Object.keys(SPACING);
+      var PUBLIC_BASE = "https://devanrobbins74.github.io/Pittsfield-mail-day/your-town.html";
+      var DAILY_CAP = 25; // new-town generations per browser per day
+      var NOMINATIM_MIN_GAP_MS = 1100;
+      var OVERPASS_ENDPOINTS = [
+        "https://overpass.kumi.systems/api/interpreter",
+        "https://overpass.private.coffee/api/interpreter",
+        "https://overpass-api.de/api/interpreter"
+      ];
+
+      var $ = function (id) { return document.getElementById(id); };
+      var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+      function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+      function yieldFrame() { return new Promise(function (r) { requestAnimationFrame(function () { setTimeout(r, 0); }); }); }
+      function normKey(q) { return q.toLowerCase().replace(/\s+/g, " ").replace(/\s*,\s*/g, ", ").trim(); }
+      function esc(s) {
+        return String(s).replace(/[&<>"']/g, function (c) {
+          return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+        });
+      }
+      function seededRand(seed) {
+        var a = seed >>> 0;
+        return function () {
+          a |= 0; a = (a + 0x6D2B79F5) | 0;
+          var t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+      function hashStr(s) {
+        var h = 2166136261;
+        for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+        return h >>> 0;
+      }
+
+      /* ---------- budget governor ----------
+         A static page cannot count all visitors, so it governs this
+         browser: at most DAILY_CAP new-town generations (uncached
+         Overpass fetches) per day. Cached towns never count. */
+      var BUDGET_KEY = "mailday.budget.v1";
+      function todayStr() {
+        var d = new Date();
+        return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
+      }
+      function budgetRead() {
+        try {
+          var raw = localStorage.getItem(BUDGET_KEY);
+          if (raw) {
+            var b = JSON.parse(raw);
+            if (b && b.date === todayStr() && typeof b.count === "number") return b.count;
+          }
+        } catch (e) { /* storage unavailable: treat as fresh */ }
+        return 0;
+      }
+      function budgetSpend() {
+        var count = budgetRead() + 1;
+        try { localStorage.setItem(BUDGET_KEY, JSON.stringify({ date: todayStr(), count: count })); } catch (e) {}
+        renderBudget();
+        return count;
+      }
+      function budgetLeft() { return Math.max(0, DAILY_CAP - budgetRead()); }
+      function renderBudget() {
+        var left = budgetLeft();
+        $("budget-line").innerHTML =
+          "<strong>" + left + "</strong> new town" + (left === 1 ? "" : "s") +
+          " left today on this browser. Towns you've already made are saved here and replay free, any time.";
+      }
+
+      /* ---------- town cache (localStorage) ---------- */
+      var CACHE_PREFIX = "mailday.town.v1.";
+      var CACHE_INDEX_KEY = "mailday.town.index.v1";
+      function cacheGet(query) {
+        try {
+          var raw = localStorage.getItem(CACHE_PREFIX + normKey(query));
+          if (!raw) return null;
+          var data = JSON.parse(raw);
+          if (data && data.v === 1 && data.streets && data.streets.length) return data;
+        } catch (e) {}
+        return null;
+      }
+      function cachePut(query, data) {
+        var key = CACHE_PREFIX + normKey(query);
+        var payload = JSON.stringify(data);
+        for (var attempt = 0; attempt < 4; attempt++) {
+          try {
+            localStorage.setItem(key, payload);
+            cacheIndexTouch(key);
+            return true;
+          } catch (e) {
+            if (!cacheEvictOldest(key)) return false; // quota and nothing to evict
+          }
+        }
+        return false;
+      }
+      function cacheIndexTouch(key) {
+        try {
+          var idx = JSON.parse(localStorage.getItem(CACHE_INDEX_KEY) || "[]");
+          idx = idx.filter(function (k) { return k !== key; });
+          idx.push(key);
+          while (idx.length > 14) {
+            var old = idx.shift();
+            try { localStorage.removeItem(old); } catch (e) {}
+          }
+          localStorage.setItem(CACHE_INDEX_KEY, JSON.stringify(idx));
+        } catch (e) {}
+      }
+      function cacheEvictOldest(exceptKey) {
+        try {
+          var idx = JSON.parse(localStorage.getItem(CACHE_INDEX_KEY) || "[]");
+          for (var i = 0; i < idx.length; i++) {
+            if (idx[i] !== exceptKey) {
+              localStorage.removeItem(idx[i]);
+              idx.splice(i, 1);
+              localStorage.setItem(CACHE_INDEX_KEY, JSON.stringify(idx));
+              return true;
+            }
+          }
+        } catch (e) {}
+        return false;
+      }
+
+      /* ---------- status / errors ---------- */
+      var statusEl = $("status");
+      function setStatus(html, kind) {
+        statusEl.className = "status show" + (kind ? " " + kind : "");
+        statusEl.innerHTML = html;
+      }
+      function clearStatus() { statusEl.className = "status"; statusEl.innerHTML = ""; }
+      function setBusy(busy) {
+        $("town-go").disabled = busy;
+        $("town-input").disabled = busy;
+        document.querySelectorAll(".examples button").forEach(function (b) { b.disabled = busy; });
+      }
+
+      /* ---------- geocoding (Nominatim, one request per user action) ---------- */
+      var lastNominatimAt = 0;
+      function nominatimWait() {
+        var gap = NOMINATIM_MIN_GAP_MS - (Date.now() - lastNominatimAt);
+        return gap > 0 ? sleep(gap) : Promise.resolve();
+      }
+      function geocode(query) {
+        return nominatimWait().then(function () {
+          lastNominatimAt = Date.now();
+          var url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5" +
+            "&addressdetails=1&extratags=1&accept-language=en&q=" + encodeURIComponent(query);
+          return fetch(url, { headers: { "Accept": "application/json" } });
+        }).then(function (res) {
+          if (res.status === 429) {
+            return sleep(5000).then(function () { return geocodeRetry(query); });
+          }
+          if (!res.ok) throw new Error("geocode-http-" + res.status);
+          return res.json();
+        });
+      }
+      function geocodeRetry(query) {
+        lastNominatimAt = Date.now();
+        var url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5" +
+          "&addressdetails=1&extratags=1&accept-language=en&q=" + encodeURIComponent(query);
+        return fetch(url, { headers: { "Accept": "application/json" } }).then(function (res) {
+          if (!res.ok) throw new Error("geocode-http-" + res.status);
+          return res.json();
+        });
+      }
+
+      var MUNI_TYPES = { city: 1, town: 1, village: 1, hamlet: 1, municipality: 1, borough: 1 };
+      function candidateScore(r) {
+        var score = (r.importance || 0) * 10;
+        if (r.category === "boundary" && r.type === "administrative") score += 5;
+        if (r.addresstype && MUNI_TYPES[r.addresstype]) score += 4;
+        if (r.category === "place" && MUNI_TYPES[r.type]) score += 3;
+        var lvl = r.extratags && parseInt(r.extratags.admin_level, 10);
+        if (lvl === 8) score += 3;
+        if (lvl && lvl < 8) score -= 6; // county / state, not a municipality
+        if (r.osm_type === "relation") score += 1;
+        return score;
+      }
+      function isMunicipality(r) {
+        if (r.addresstype && MUNI_TYPES[r.addresstype]) return true;
+        if (r.category === "place" && MUNI_TYPES[r.type]) return true;
+        var lvl = r.extratags && parseInt(r.extratags.admin_level, 10);
+        return lvl === 8;
+      }
+      function shortNameOf(r) {
+        var name = r.name || (r.display_name || "").split(",")[0];
+        var state = r.address && (r.address.state || r.address.country);
+        return state ? name + ", " + state : name;
+      }
+
+      /* ---------- Overpass (one query at a time, backoff, mirrors) ---------- */
+      function overpassQuery(place) {
+        var hw = HIGHWAYS.join("|");
+        var filter;
+        if (place.osm_type === "relation" || place.osm_type === "way") {
+          var areaId = (place.osm_type === "relation" ? 3600000000 : 2400000000) + place.osm_id;
+          filter = "(area.a)";
+          return "[out:json][timeout:90];\narea(" + areaId + ")->.a;\n(\n" +
+            "  way[\"highway\"~\"^(" + hw + ")$\"]" + filter + ";\n" +
+            "  node[\"amenity\"=\"post_office\"]" + filter + ";\n" +
+            "  way[\"amenity\"=\"post_office\"]" + filter + ";\n);\nout geom;";
+        }
+        var bb = place.boundingbox; // [south, north, west, east]
+        filter = "(" + bb[0] + "," + bb[2] + "," + bb[1] + "," + bb[3] + ")";
+        return "[out:json][timeout:90];\n(\n" +
+          "  way[\"highway\"~\"^(" + hw + ")$\"]" + filter + ";\n" +
+          "  node[\"amenity\"=\"post_office\"]" + filter + ";\n" +
+          "  way[\"amenity\"=\"post_office\"]" + filter + ";\n);\nout geom;";
+      }
+
+      var activeAbort = null;
+      function overpassOnce(endpoint, query) {
+        var ctrl = ("AbortController" in window) ? new AbortController() : null;
+        activeAbort = ctrl;
+        var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 115000) : null;
+        return fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "Accept": "application/json" },
+          body: "data=" + encodeURIComponent(query),
+          signal: ctrl ? ctrl.signal : undefined
+        }).then(function (res) {
+          if (timer) clearTimeout(timer);
+          if (res.status === 429 || res.status === 504 || res.status === 502 || res.status === 406) {
+            var err = new Error("overpass-busy-" + res.status);
+            err.busy = true; err.status = res.status;
+            throw err;
+          }
+          if (!res.ok) throw new Error("overpass-http-" + res.status);
+          return res.text();
+        }).then(function (text) {
+          var json;
+          try { json = JSON.parse(text); }
+          catch (e) { var err = new Error("overpass-not-json"); err.busy = true; throw err; }
+          if (!json.elements || !json.elements.length) {
+            var err2 = new Error("overpass-empty" + (json.remark ? ": " + json.remark : ""));
+            err2.busy = !!json.remark;
+            throw err2;
+          }
+          if (json.remark && /timed out|runtime error/i.test(json.remark)) {
+            var err3 = new Error("overpass-partial"); err3.busy = true; throw err3;
+          }
+          return json;
+        }, function (err) {
+          if (timer) clearTimeout(timer);
+          if (err && err.name === "AbortError") {
+            var e2 = new Error("overpass-timeout"); e2.busy = true; e2.aborted = cancelledByUser; throw e2;
+          }
+          throw err;
+        });
+      }
+
+      var cancelledByUser = false;
+      function fetchStreets(place, onProgress) {
+        var query = overpassQuery(place);
+        // Mirror order, then one backed-off retry of the main server. Hard stop after that.
+        var attempts = [
+          { ep: OVERPASS_ENDPOINTS[0], wait: 0 },
+          { ep: OVERPASS_ENDPOINTS[1], wait: 2000 },
+          { ep: OVERPASS_ENDPOINTS[2], wait: 5000 },
+          { ep: OVERPASS_ENDPOINTS[2], wait: 15000 }
+        ];
+        var i = 0;
+        function next(lastErr) {
+          if (cancelledByUser) { var e = new Error("cancelled"); e.cancelled = true; return Promise.reject(e); }
+          if (i >= attempts.length) return Promise.reject(lastErr || new Error("overpass-failed"));
+          var attempt = attempts[i++];
+          var wait = attempt.wait;
+          if (lastErr && lastErr.status === 429) wait = Math.max(wait, 15000);
+          return sleep(wait).then(function () {
+            if (cancelledByUser) { var e = new Error("cancelled"); e.cancelled = true; throw e; }
+            onProgress(i, attempts.length);
+            return overpassOnce(attempt.ep, query);
+          }).then(function (json) { return json; }, function (err) {
+            if (err && err.aborted) { err.cancelled = true; throw err; }
+            return next(err);
+          });
+        }
+        return next(null);
+      }
+
+      /* ---------- turn Overpass output into a compact town ---------- */
+      function haversineM(aLat, aLon, bLat, bLon) {
+        var R = 6371000, dLat = (bLat - aLat) * Math.PI / 180, dLon = (bLon - aLon) * Math.PI / 180;
+        var s = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+          Math.cos(aLat * Math.PI / 180) * Math.cos(bLat * Math.PI / 180) *
+          Math.sin(dLon / 2) * Math.sin(dLon / 2);
+        return 2 * R * Math.asin(Math.sqrt(s));
+      }
+
+      function processTown(place, json, query) {
+        var streets = [], postOffices = [];
+        var els = json.elements || [];
+        for (var i = 0; i < els.length; i++) {
+          var el = els[i], tags = el.tags || {};
+          if (tags.amenity === "post_office") {
+            if (el.type === "node" && typeof el.lat === "number") {
+              postOffices.push({ lat: el.lat, lon: el.lon, name: tags.name || "" });
+            } else if (el.geometry && el.geometry.length) {
+              var sLat = 0, sLon = 0;
+              el.geometry.forEach(function (g) { sLat += g.lat; sLon += g.lon; });
+              postOffices.push({ lat: sLat / el.geometry.length, lon: sLon / el.geometry.length, name: tags.name || "" });
+            }
+            continue;
+          }
+          if (el.type !== "way" || !tags.highway || !el.geometry || el.geometry.length < 2) continue;
+          if (!SPACING.hasOwnProperty(tags.highway)) continue;
+          streets.push({ c: tags.highway, g: el.geometry });
+        }
+        if (!streets.length) {
+          var err = new Error("no-streets"); err.noStreets = true; throw err;
+        }
+
+        var sampled = false;
+        if (streets.length > MAX_STREETS) {
+          sampled = true;
+          var keep = [], residential = [];
+          streets.forEach(function (s) {
+            if (s.c === "residential" || s.c === "living_street") residential.push(s);
+            else keep.push(s);
+          });
+          var room = Math.max(0, MAX_STREETS - keep.length);
+          var step = residential.length / Math.max(1, room);
+          for (var k = 0; k < room && Math.floor(k * step) < residential.length; k++) {
+            keep.push(residential[Math.floor(k * step)]);
+          }
+          streets = keep;
+        }
+
+        // Thin geometry: drop points closer than minGap to the last kept point.
+        var totalPts = streets.reduce(function (n, s) { return n + s.g.length; }, 0);
+        var minGap = totalPts > 90000 ? 18 : (totalPts > 40000 ? 10 : 4);
+        var compact = [];
+        streets.forEach(function (s) {
+          var pts = [], last = null;
+          for (var j = 0; j < s.g.length; j++) {
+            var g = s.g[j];
+            var isEnd = j === 0 || j === s.g.length - 1;
+            if (isEnd || !last || haversineM(last[0], last[1], g.lat, g.lon) >= minGap) {
+              var p = [Math.round(g.lat * 1e5) / 1e5, Math.round(g.lon * 1e5) / 1e5];
+              if (!last || p[0] !== last[0] || p[1] !== last[1]) pts.push(p);
+              last = p;
+            }
+          }
+          if (pts.length >= 2) compact.push({ c: s.c, p: pts });
+        });
+
+        var center = { lat: parseFloat(place.lat), lon: parseFloat(place.lon) };
+        var po = null;
+        if (postOffices.length) {
+          postOffices.sort(function (a, b) {
+            return haversineM(center.lat, center.lon, a.lat, a.lon) -
+                   haversineM(center.lat, center.lon, b.lat, b.lon);
+          });
+          po = { lat: postOffices[0].lat, lon: postOffices[0].lon, name: postOffices[0].name, found: true };
+        } else {
+          po = { lat: center.lat, lon: center.lon, name: "", found: false };
+        }
+
+        return {
+          v: 1,
+          query: query,
+          displayName: place.display_name || shortNameOf(place),
+          shortName: shortNameOf(place),
+          name: place.name || shortNameOf(place).split(",")[0],
+          center: center,
+          po: po,
+          sampled: sampled,
+          streets: compact
+        };
+      }
+
+      /* ---------- simulation build ---------- */
+      var town = null;      // processed town data
+      var sim = null;       // routes + projection
+      var simMin = DAY_START;
+      var playing = false;
+      var speed = 1, BASE_RATE = (DAY_END - DAY_START) / 70;
+      var showStreets = true, showDots = true;
+
+      function mercX(lon) { return (lon + 180) / 360; }
+      function mercY(lat) {
+        var r = Math.max(-85, Math.min(85, lat)) * Math.PI / 180;
+        return 0.5 - Math.log(Math.tan(Math.PI / 4 + r / 2)) / (2 * Math.PI);
+      }
+
+      function buildSimulation(data) {
+        // Street objects in local meters for territory work.
+        var lat0 = data.center.lat, lon0 = data.center.lon;
+        var kx = 111320 * Math.cos(lat0 * Math.PI / 180), ky = 110540;
+        var streets = [];
+        var totalM = 0;
+        data.streets.forEach(function (s) {
+          var len = 0;
+          for (var i = 1; i < s.p.length; i++) len += haversineM(s.p[i - 1][0], s.p[i - 1][1], s.p[i][0], s.p[i][1]);
+          if (len < 3) return;
+          var mid = s.p[Math.floor(s.p.length / 2)];
+          streets.push({
+            cls: s.c, pts: s.p, len: len,
+            mx: (mid[1] - lon0) * kx, my: (mid[0] - lat0) * ky
+          });
+          totalM += len;
+        });
+        // Split very long ways (rural roads can run for miles as one OSM way)
+        // into ~900 m pieces so territories can balance by mileage.
+        if (streets.length < 25000) {
+          var pieces = [];
+          streets.forEach(function (s) {
+            if (s.len <= 1500) { pieces.push(s); return; }
+            var start = 0, acc = 0;
+            for (var i = 1; i < s.pts.length; i++) {
+              acc += haversineM(s.pts[i - 1][0], s.pts[i - 1][1], s.pts[i][0], s.pts[i][1]);
+              if (acc >= 900 && i < s.pts.length - 1) {
+                var chunk = s.pts.slice(start, i + 1);
+                var cmid = chunk[Math.floor(chunk.length / 2)];
+                pieces.push({ cls: s.cls, pts: chunk, len: acc, mx: (cmid[1] - lon0) * kx, my: (cmid[0] - lat0) * ky });
+                start = i; acc = 0;
+              }
+            }
+            if (start < s.pts.length - 1) {
+              var tail = s.pts.slice(start);
+              var tmid = tail[Math.floor(tail.length / 2)];
+              pieces.push({ cls: s.cls, pts: tail, len: Math.max(acc, 1), mx: (tmid[1] - lon0) * kx, my: (tmid[0] - lat0) * ky });
+            }
+          });
+          streets = pieces;
+        }
+
+        var streetMiles = totalM / 1609.34;
+        var nCarriers = Math.max(MIN_CARRIERS, Math.min(MAX_CARRIERS, Math.round(streetMiles / MILES_PER_CARRIER)));
+        nCarriers = Math.min(nCarriers, streets.length);
+
+        // Balanced recursive partition: split a group into n territories by
+        // cutting along its longer axis at the mileage share each half needs,
+        // so every carrier ends up with roughly equal street-miles.
+        function partition(group, n) {
+          if (n <= 1 || group.length <= 1) return [group];
+          var n1 = Math.floor(n / 2), n2 = n - n1;
+          var total = group.reduce(function (sum, s) { return sum + s.len; }, 0);
+          var minX = 1e18, maxX = -1e18, minY = 1e18, maxY = -1e18;
+          group.forEach(function (s) {
+            if (s.mx < minX) minX = s.mx; if (s.mx > maxX) maxX = s.mx;
+            if (s.my < minY) minY = s.my; if (s.my > maxY) maxY = s.my;
+          });
+          var axis = (maxX - minX) >= (maxY - minY) ? "mx" : "my";
+          var sorted = group.slice().sort(function (a, b) { return a[axis] - b[axis]; });
+          var target = total * n1 / n, acc = 0, cut = Math.max(1, Math.min(sorted.length - 1, Math.round(sorted.length * n1 / n)));
+          for (var i = 0; i < sorted.length - 1; i++) {
+            acc += sorted[i].len;
+            if (acc >= target) { cut = i + 1; break; }
+          }
+          cut = Math.max(1, Math.min(sorted.length - 1, cut));
+          return partition(sorted.slice(0, cut), n1).concat(partition(sorted.slice(cut), n2));
+        }
+        var groups = partition(streets.slice(), nCarriers);
+
+        // Projection fit over street extent + post office.
+        var minLon = 1e9, maxLon = -1e9, minLat = 1e9, maxLat = -1e9;
+        streets.forEach(function (s) {
+          s.pts.forEach(function (p) {
+            if (p[0] < minLat) minLat = p[0]; if (p[0] > maxLat) maxLat = p[0];
+            if (p[1] < minLon) minLon = p[1]; if (p[1] > maxLon) maxLon = p[1];
+          });
+        });
+        minLat = Math.min(minLat, data.po.lat); maxLat = Math.max(maxLat, data.po.lat);
+        minLon = Math.min(minLon, data.po.lon); maxLon = Math.max(maxLon, data.po.lon);
+        var padLat = (maxLat - minLat) * 0.04 + 0.0008, padLon = (maxLon - minLon) * 0.04 + 0.0008;
+        minLat -= padLat; maxLat += padLat; minLon -= padLon; maxLon += padLon;
+
+        var x0 = mercX(minLon), x1 = mercX(maxLon), y0 = mercY(maxLat), y1 = mercY(minLat);
+        var aspect = (x1 - x0) / Math.max(1e-9, (y1 - y0));
+        aspect = Math.max(0.62, Math.min(1.45, aspect));
+        // Expand the smaller dimension so the frame aspect matches.
+        var cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+        var wMerc = x1 - x0, hMerc = y1 - y0;
+        if (wMerc / hMerc < aspect) wMerc = hMerc * aspect; else hMerc = wMerc / aspect;
+        x0 = cx - wMerc / 2; x1 = cx + wMerc / 2; y0 = cy - hMerc / 2; y1 = cy + hMerc / 2;
+
+        var MW = 1000, MH = Math.round(1000 / aspect);
+        function project(lat, lon) {
+          return [(mercX(lon) - x0) / (x1 - x0) * MW, (mercY(lat) - y0) / (y1 - y0) * MH];
+        }
+        var poPx = project(data.po.lat, data.po.lon);
+
+        var rand = seededRand(hashStr(normKey(data.shortName)));
+        var territories = groups.map(function (g) {
+          var cxm = 0, cym = 0, tot = 0;
+          g.forEach(function (s) { cxm += s.mx * s.len; cym += s.my * s.len; tot += s.len; });
+          return { streets: g, len: tot, distPO: Math.hypot(cxm / tot - (data.po.lon - lon0) * kx, cym / tot - (data.po.lat - lat0) * ky) };
+        });
+        // Farthest territories leave first.
+        territories.sort(function (a, b) { return b.distPO - a.distPO; });
+        var spread = Math.min(45, territories.length * 1.4);
+
+        var totalStops = 0, totalPts = 0;
+        var routes = territories.map(function (t, idx) {
+          // Nearest-neighbor sweep: always work the closest remaining street.
+          var remaining = t.streets.slice();
+          var legs = [];
+          var curLat = data.po.lat, curLon = data.po.lon;
+          while (remaining.length) {
+            var bi = 0, bDist = 1e18, bFlip = false;
+            for (var i = 0; i < remaining.length; i++) {
+              var s = remaining[i];
+              var a = s.pts[0], b = s.pts[s.pts.length - 1];
+              var da = haversineM(curLat, curLon, a[0], a[1]);
+              var db = haversineM(curLat, curLon, b[0], b[1]);
+              if (da < bDist) { bDist = da; bi = i; bFlip = false; }
+              if (db < bDist) { bDist = db; bi = i; bFlip = true; }
+            }
+            var street = remaining.splice(bi, 1)[0];
+            var ordered = bFlip ? street.pts.slice().reverse() : street.pts;
+            if (bDist > 25) {
+              legs.push({ type: "t", cls: null, geo: [[curLat, curLon], ordered[0]], len: bDist });
+            }
+            legs.push({ type: "d", cls: street.cls, geo: ordered, len: street.len });
+            totalStops += street.len / (SPACING[street.cls] || 40);
+            var end = ordered[ordered.length - 1];
+            curLat = end[0]; curLon = end[1];
+          }
+          var backDist = haversineM(curLat, curLon, data.po.lat, data.po.lon);
+          if (backDist > 25) legs.push({ type: "t", cls: null, geo: [[curLat, curLon], [data.po.lat, data.po.lon]], len: backDist });
+
+          var pace = 2.45 + rand() * 0.65; // km/h delivering, stops included
+          var dep = 508 + (territories.length > 1 ? (idx / (territories.length - 1)) * spread : 0) + rand() * 4;
+          var deliverKm = 0, travelMin = 0;
+          legs.forEach(function (l) {
+            if (l.type === "d") deliverKm += l.len / 1000;
+            else travelMin += (l.len / 1000) / TRAVEL_KMH * 60;
+          });
+          function workMinutes(p) { return deliverKm / p * 60 + travelMin; }
+          var work = workMinutes(pace);
+          if (dep + work + LUNCH_MIN > 950) {
+            // Solve for the pace that lands this carrier back by ~3:50 PM.
+            var budgetMin = Math.max(45, 950 - LUNCH_MIN - dep - travelMin);
+            pace = Math.min(5.2, Math.max(pace, deliverKm / (budgetMin / 60)));
+            work = workMinutes(pace);
+          }
+
+          var tNow = dep, acc = 0, lunchAt = null;
+          legs.forEach(function (l) {
+            l.pts = l.geo.map(function (p) { return project(p[0], p[1]); });
+            totalPts += l.pts.length;
+            l.cum = [0];
+            for (var j = 1; j < l.pts.length; j++) {
+              var segGeo = haversineM(l.geo[j - 1][0], l.geo[j - 1][1], l.geo[j][0], l.geo[j][1]);
+              l.cum.push(l.cum[j - 1] + segGeo);
+            }
+            l.len = l.cum[l.cum.length - 1] || l.len;
+            l.dur = (l.len / 1000) / (l.type === "d" ? pace : TRAVEL_KMH) * 60;
+            if (lunchAt === null && acc > work / 2) { lunchAt = tNow; tNow += LUNCH_MIN; }
+            l.start = tNow; l.end = tNow + l.dur; tNow = l.end; acc += l.dur;
+            delete l.geo;
+          });
+
+          var hue = (idx * 137.508) % 360;
+          var light = (hue > 195 && hue < 285) ? 72 : 63;
+          return {
+            dep: dep, end: tNow, lunchAt: lunchAt, legs: legs,
+            color: "hsl(" + hue.toFixed(0) + ",88%," + light + "%)",
+            glow: "hsla(" + hue.toFixed(0) + ",88%," + light + "%,0.20)"
+          };
+        });
+
+        return {
+          routes: routes, MW: MW, MH: MH, aspect: aspect, poPx: poPx,
+          bounds: { minLat: minLat, maxLat: maxLat, minLon: minLon, maxLon: maxLon, x0: x0, x1: x1, y0: y0, y1: y1 },
+          streetMiles: streetMiles, totalDeliverM: totalM, totalStops: totalStops, totalPts: totalPts
+        };
+      }
+
+      /* ---------- basemap tiles ---------- */
+      function renderTiles() {
+        var layer = $("tiles");
+        layer.innerHTML = "";
+        if (!sim) return;
+        var b = sim.bounds;
+        // Pick a zoom where a tile spans roughly 280 of our 1000 frame units.
+        var worldFrac = b.x1 - b.x0;
+        var z = Math.round(Math.log2(1000 / (280 * worldFrac)));
+        z = Math.max(3, Math.min(17, z));
+        var n = Math.pow(2, z);
+        var tx0 = Math.floor(b.x0 * n), tx1 = Math.floor(b.x1 * n);
+        var ty0 = Math.floor(b.y0 * n), ty1 = Math.floor(b.y1 * n);
+        if ((tx1 - tx0 + 1) * (ty1 - ty0 + 1) > 80) return; // safety; street art still draws
+        var subs = ["a", "b", "c", "d"];
+        for (var tx = tx0; tx <= tx1; tx++) {
+          for (var ty = ty0; ty <= ty1; ty++) {
+            if (ty < 0 || ty >= n) continue;
+            var img = document.createElement("img");
+            img.alt = "";
+            img.loading = "lazy";
+            img.src = "https://" + subs[Math.abs(tx + ty) % 4] + ".basemaps.cartocdn.com/dark_all/" +
+              z + "/" + ((tx % n) + n) % n + "/" + ty + ".png";
+            img.style.left = ((tx / n - b.x0) / (b.x1 - b.x0) * 100) + "%";
+            img.style.top = ((ty / n - b.y0) / (b.y1 - b.y0) * 100) + "%";
+            img.style.width = (1 / n / (b.x1 - b.x0) * 100) + "%";
+            img.style.height = (1 / n / (b.y1 - b.y0) * 100) + "%";
+            img.onerror = function () { this.style.display = "none"; };
+            layer.appendChild(img);
+          }
+        }
+      }
+
+      /* ---------- drawing (same language as Pittsfield) ---------- */
+      var frame = $("mapframe"), canvas = $("cv"), ctx = canvas.getContext("2d");
+      var unlitCache = null; // offscreen canvas of unlit streets, per size
+
+      function fmtClock(m) {
+        var h = Math.floor(m / 60), mm = Math.floor(m % 60);
+        var ap = h >= 12 ? "PM" : "AM", h12 = h % 12 === 0 ? 12 : h % 12;
+        return h12 + ":" + (mm < 10 ? "0" : "") + mm + " " + ap;
+      }
+      function phaseFor(m, out) {
+        if (!town) return "Waiting for a town";
+        var home = town.po.found ? "the post office" : "town center";
+        if (m < 510) return "Casing mail at " + home;
+        if (m < 555) return "Carriers fanning out";
+        if (m < 720) return "Downtown loops, neighborhood sweeps";
+        if (m < 810) return "Lunches staggered, outer roads lighting up";
+        if (m < 900) return "Last streets, first returns";
+        if (out > 0) return "Trickling back to " + home;
+        return "All carriers back — day done";
+      }
+      function partialPts(leg, frac) {
+        var target = leg.len * frac, pts = [leg.pts[0]];
+        for (var i = 1; i < leg.pts.length; i++) {
+          if (leg.cum[i] <= target) { pts.push(leg.pts[i]); }
+          else {
+            var seg = leg.cum[i] - leg.cum[i - 1];
+            var f = seg > 0 ? (target - leg.cum[i - 1]) / seg : 0;
+            pts.push([
+              leg.pts[i - 1][0] + (leg.pts[i][0] - leg.pts[i - 1][0]) * f,
+              leg.pts[i - 1][1] + (leg.pts[i][1] - leg.pts[i - 1][1]) * f
+            ]);
+            break;
+          }
+        }
+        return pts;
+      }
+      function tracePath(c, pts) {
+        c.moveTo(pts[0][0], pts[0][1]);
+        for (var i = 1; i < pts.length; i++) c.lineTo(pts[i][0], pts[i][1]);
+      }
+
+      function draw(nowMs) {
+        if (!sim) return;
+        var rect = frame.getBoundingClientRect();
+        if (rect.width < 10) return;
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+        var cw = Math.round(rect.width * dpr), ch = Math.round(rect.height * dpr);
+        if (canvas.width !== cw || canvas.height !== ch) {
+          canvas.width = cw; canvas.height = ch; unlitCache = null;
+        }
+        var scale = rect.width / sim.MW;
+        ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
+        ctx.clearRect(0, 0, sim.MW, sim.MH);
+        ctx.lineCap = "round"; ctx.lineJoin = "round";
+        var wf = Math.max(1, Math.min(2.1, 0.85 / scale));
+        var heavy = sim.totalPts > 80000;
+
+        if (showStreets) {
+          if (!unlitCache) {
+            unlitCache = document.createElement("canvas");
+            unlitCache.width = cw; unlitCache.height = ch;
+            var uc = unlitCache.getContext("2d");
+            uc.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
+            uc.lineCap = "round"; uc.lineJoin = "round";
+            uc.beginPath();
+            sim.routes.forEach(function (r) {
+              r.legs.forEach(function (l) { if (l.type === "d") tracePath(uc, l.pts); });
+            });
+            uc.strokeStyle = "rgba(168,198,208,0.17)";
+            uc.lineWidth = 1.05 * wf;
+            uc.stroke();
+          }
+          ctx.save();
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.drawImage(unlitCache, 0, 0);
+          ctx.restore();
+        }
+
+        var deliveredM = 0, stops = 0, out = 0;
+        var carriers = [];
+        sim.routes.forEach(function (r, idx) {
+          var litPts = [], pos = null, state = "waiting";
+          if (simMin >= r.dep && simMin <= r.end) { out++; state = "out"; }
+          if (simMin > r.end) state = "back";
+          if (r.lunchAt !== null && simMin >= r.lunchAt && simMin < r.lunchAt + LUNCH_MIN) state = "lunch";
+          r.legs.forEach(function (l) {
+            if (simMin >= l.end) {
+              if (l.type === "d") {
+                litPts.push(l.pts); deliveredM += l.len;
+                stops += l.len / (SPACING[l.cls] || 40);
+              }
+              pos = l.pts[l.pts.length - 1];
+            } else if (simMin > l.start) {
+              var frac = l.dur > 0 ? (simMin - l.start) / l.dur : 1;
+              var pp = partialPts(l, frac);
+              if (l.type === "d") {
+                litPts.push(pp); deliveredM += l.len * frac;
+                stops += l.len * frac / (SPACING[l.cls] || 40);
+              }
+              pos = pp[pp.length - 1];
+            }
+          });
+          if (litPts.length) {
+            if (!heavy) {
+              ctx.beginPath(); litPts.forEach(function (p) { tracePath(ctx, p); });
+              ctx.strokeStyle = r.glow; ctx.lineWidth = 4.2 * wf; ctx.stroke();
+            }
+            ctx.beginPath(); litPts.forEach(function (p) { tracePath(ctx, p); });
+            ctx.strokeStyle = r.color; ctx.lineWidth = 1.65 * wf; ctx.stroke();
+          }
+          if (state === "waiting" || state === "back") {
+            var ang = idx / sim.routes.length * Math.PI * 2;
+            var ringR = sim.routes.length > 60 ? 20 : 13;
+            pos = [sim.poPx[0] + Math.cos(ang) * ringR, sim.poPx[1] + Math.sin(ang) * ringR];
+          }
+          carriers.push({ pos: pos, color: r.color, state: state });
+        });
+
+        var pulse = playing && !reducedMotion ? (Math.sin(nowMs / 480) * 0.5 + 0.5) : 0.4;
+        ctx.beginPath();
+        ctx.arc(sim.poPx[0], sim.poPx[1], (7 + pulse * 4) * wf, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(255,255,255," + (0.85 - pulse * 0.45).toFixed(2) + ")";
+        ctx.lineWidth = 1.6 * wf; ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(sim.poPx[0], sim.poPx[1], 2.6 * wf, 0, Math.PI * 2);
+        ctx.fillStyle = "#ffffff"; ctx.fill();
+
+        if (showDots) {
+          carriers.forEach(function (c) {
+            if (!c.pos) return;
+            var dim = c.state === "waiting" || c.state === "back";
+            ctx.beginPath();
+            ctx.arc(c.pos[0], c.pos[1], 6.5 * wf, 0, Math.PI * 2);
+            ctx.fillStyle = c.color; ctx.globalAlpha = dim ? 0.18 : 0.28; ctx.fill();
+            ctx.globalAlpha = 1;
+            ctx.beginPath();
+            ctx.arc(c.pos[0], c.pos[1], 2.7 * wf, 0, Math.PI * 2);
+            if (c.state === "lunch") {
+              ctx.strokeStyle = c.color; ctx.lineWidth = 1.8 * wf; ctx.stroke();
+            } else {
+              ctx.fillStyle = "#ffffff"; ctx.globalAlpha = dim ? 0.55 : 1; ctx.fill();
+              ctx.globalAlpha = 1;
+              ctx.strokeStyle = c.color; ctx.lineWidth = 1.6 * wf; ctx.stroke();
+            }
+          });
+        }
+
+        $("clock").textContent = fmtClock(simMin);
+        $("phase").textContent = phaseFor(simMin, out);
+        $("st-out").textContent = out;
+        var pct = sim.totalDeliverM > 0 ? deliveredM / sim.totalDeliverM * 100 : 0;
+        $("st-pct").textContent = Math.round(pct) + "%";
+        $("st-mi").textContent = Math.round(deliveredM / 1609.34);
+        $("st-stops").textContent = Math.round(stops).toLocaleString("en-US");
+        $("prog").style.width = pct.toFixed(1) + "%";
+        var scrub = $("scrub");
+        if (document.activeElement !== scrub) scrub.value = simMin;
+      }
+
+      var playBtn = $("btn-play");
+      function syncPlayBtn() {
+        playBtn.textContent = simMin >= DAY_END ? "Replay the day" : (playing ? "Pause" : "Play");
+      }
+      playBtn.addEventListener("click", function () {
+        if (simMin >= DAY_END) { simMin = DAY_START; playing = true; }
+        else playing = !playing;
+        syncPlayBtn(); draw(performance.now());
+      });
+      $("btn-restart").addEventListener("click", function () {
+        simMin = DAY_START; playing = true; syncPlayBtn(); draw(performance.now());
+      });
+      $("scrub").addEventListener("input", function (e) {
+        simMin = parseFloat(e.target.value); syncPlayBtn(); draw(performance.now());
+      });
+      $("speeds").addEventListener("click", function (e) {
+        var b = e.target.closest("button"); if (!b) return;
+        speed = parseFloat(b.dataset.speed);
+        this.querySelectorAll("button").forEach(function (x) {
+          x.setAttribute("aria-pressed", x === b ? "true" : "false");
+        });
+      });
+      function toggle(id, fn) {
+        var el = $(id);
+        el.addEventListener("click", function () {
+          var on = el.getAttribute("aria-pressed") !== "true";
+          el.setAttribute("aria-pressed", on ? "true" : "false");
+          fn(on); draw(performance.now());
+        });
+      }
+      toggle("tgl-streets", function (on) { showStreets = on; });
+      toggle("tgl-dots", function (on) { showDots = on; });
+      toggle("tgl-base", function (on) { frame.classList.toggle("no-basemap", !on); });
+
+      var lastTs = null, lastDrawTs = 0;
+      function tick(ts) {
+        if (lastTs !== null && playing && sim) {
+          simMin += (ts - lastTs) / 1000 * BASE_RATE * speed;
+          if (simMin >= DAY_END) { simMin = DAY_END; playing = false; syncPlayBtn(); }
+          var minGap = sim.totalPts > 80000 ? 66 : 33; // cap redraw rate on huge towns
+          if (ts - lastDrawTs >= minGap || !playing) { draw(ts); lastDrawTs = ts; }
+        }
+        lastTs = ts;
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+      window.addEventListener("resize", function () { unlitCache = null; draw(performance.now()); });
+
+      /* ---------- presenting a town ---------- */
+      function presentTown(data, fromCache) {
+        town = data;
+        sim = buildSimulation(data);
+        unlitCache = null;
+        frame.style.aspectRatio = sim.MW + " / " + sim.MH;
+        $("placeholder").style.display = "none";
+        renderTiles();
+
+        var poLabel = $("polabel");
+        poLabel.textContent = data.po.found
+          ? (data.po.name || "Post office")
+          : "Town center — no post office in map data";
+        poLabel.style.display = "block";
+        var labelX = sim.poPx[0] / sim.MW * 100;
+        poLabel.style.left = Math.min(labelX, 72) + "%";
+        poLabel.style.top = (sim.poPx[1] / sim.MH * 100) + "%";
+
+        var miles = Math.round(sim.streetMiles);
+        var stops = Math.round(sim.totalStops).toLocaleString("en-US");
+        var carriers = sim.routes.length;
+        $("townline").innerHTML = "<strong>" + esc(data.shortName) + "</strong> " +
+          "<span class=\"facts\">— " + carriers + " modeled carrier" + (carriers === 1 ? "" : "s") +
+          " · " + miles.toLocaleString("en-US") + " street-miles · ~" + stops + " modeled stops" +
+          (data.po.found ? " · out of " + esc(data.po.name || "the post office") : " · out of the town center (no post office in the map data)") +
+          (data.sampled ? " · big-city sample of streets" : "") +
+          (fromCache ? " · saved in your browser" : "") + "</span>";
+        $("townline").className = "townline show";
+        document.title = data.name + " Mail Day — Your Town";
+        canvas.setAttribute("aria-label",
+          "Animated simulation: colored routes gradually light up " + data.shortName +
+          "'s streets as " + carriers + " modeled mail carriers work through the day.");
+        $("note-real").innerHTML = "The streets. Every line that lights up is an actual " + esc(data.name) +
+          " street from <strong>OpenStreetMap</strong> — about <strong>" + miles.toLocaleString("en-US") +
+          " street-miles</strong> of residential streets, arterials, and rural roads inside the town boundary" +
+          (data.sampled ? " (a sampled subset, because this city is enormous)" : "") + ".";
+        $("note-po").innerHTML = data.po.found
+          ? "The starting point is real too: carriers leave from <strong>" + esc(data.po.name || "the post office") +
+            "</strong> as mapped in OpenStreetMap."
+          : "No post office for " + esc(data.name) + " is mapped in OpenStreetMap, so carriers start from the " +
+            "<strong>town center</strong> — the map labels it honestly rather than inventing a building.";
+        $("note-modeled").innerHTML = "Everything USPS doesn't publish: the territories, the order streets are worked, and the timing. " +
+          esc(data.name) + " is divided into <strong>" + carriers + " territories</strong> of roughly equal street mileage — scaled from Pittsfield's 253 street-miles and 32 carriers — each swept loop by loop at a pace that includes stops, with a half-hour lunch in the middle.";
+        $("legend").innerHTML = "Each color is one modeled carrier's territory. <span class=\"dot\"></span> is the carrier; the <span class=\"ring\"></span> is " +
+          (data.po.found ? esc(data.po.name || "the post office") : "the town center") +
+          ". A hollow dot is on lunch. Turn the basemap off for the pure street-art version.";
+
+        playBtn.disabled = false;
+        $("btn-restart").disabled = false;
+        $("scrub").disabled = false;
+        $("btn-copy").disabled = false;
+        playing = !reducedMotion;
+        simMin = playing ? DAY_START : 690; // reduced motion: 11:30 AM still frame
+        syncPlayBtn();
+        draw(performance.now());
+      }
+
+      function updateUrl(query) {
+        try {
+          window.history.replaceState(null, "", "?town=" + encodeURIComponent(query));
+        } catch (e) {}
+      }
+
+      /* ---------- generation flow ---------- */
+      var generating = false;
+      var lastFailedQuery = null;
+
+      function capMessage() {
+        setStatus("That's today's limit of new towns on this browser — " + DAILY_CAP +
+          " generations, set so this page stays within OpenStreetMap's fair-use rules. " +
+          "Any town you've already made still plays instantly; try a new one tomorrow.", "error");
+      }
+
+      function generate(query, chosenPlace) {
+        query = (query || "").trim();
+        if (!query || generating) return Promise.resolve();
+        generating = true;
+        cancelledByUser = false;
+        setBusy(true);
+        $("chooser").className = "chooser";
+        var startedAt = Date.now();
+        var elapsedTimer = null;
+        function progress(msg) {
+          var secs = Math.round((Date.now() - startedAt) / 1000);
+          setStatus("<span class=\"spin\" aria-hidden=\"true\"></span>" + esc(msg) +
+            (secs >= 8 ? " <span aria-hidden=\"true\">(" + secs + "s — the free map servers can be slow; big cities take longest)</span>" : "") +
+            " <button type=\"button\" class=\"retry\" id=\"btn-cancel\">Cancel</button>");
+          var cancel = $("btn-cancel");
+          if (cancel) cancel.addEventListener("click", function () {
+            cancelledByUser = true;
+            if (activeAbort) { try { activeAbort.abort(); } catch (e) {} }
+          });
+        }
+
+        var cached = !chosenPlace && cacheGet(query);
+        var chain;
+        if (cached) {
+          chain = Promise.resolve().then(function () {
+            presentTown(cached, true);
+            updateUrl(query);
+            clearStatus();
+          });
+        } else if (budgetLeft() <= 0) {
+          chain = Promise.resolve().then(capMessage);
+        } else {
+          progress("Finding " + query + "…");
+          elapsedTimer = setInterval(function () {
+            if (generating && statusEl.classList.contains("show") && !statusEl.classList.contains("error")) {
+              progress(statusEl.dataset.msg || ("Drawing " + query + "…"));
+            }
+          }, 5000);
+          var placePromise = chosenPlace ? Promise.resolve(chosenPlace) : geocode(query).then(function (results) {
+            var cands = (results || []).filter(isMunicipality);
+            if (!cands.length) {
+              var err = new Error("not-found"); err.notFound = true; throw err;
+            }
+            cands.sort(function (a, b) { return candidateScore(b) - candidateScore(a); });
+            // Ambiguous bare name ("Springfield"): let the visitor choose.
+            if (query.indexOf(",") === -1 && cands.length > 1) {
+              var top = cands[0], second = cands[1];
+              var farApart = haversineM(parseFloat(top.lat), parseFloat(top.lon),
+                                        parseFloat(second.lat), parseFloat(second.lon)) > 60000;
+              if (farApart && candidateScore(top) - candidateScore(second) < 4) {
+                var err2 = new Error("ambiguous"); err2.choices = cands.slice(0, 5); throw err2;
+              }
+            }
+            return cands[0];
+          });
+
+          chain = placePromise.then(function (place) {
+            var bb = place.boundingbox.map(parseFloat);
+            var diagKm = haversineM(bb[0], bb[2], bb[1], bb[3]) / 1000;
+            if (diagKm > 110) {
+              var err = new Error("too-big"); err.tooBig = true; err.place = place; throw err;
+            }
+            // One budget unit per new-town generation, spent when the
+            // street fetch begins. Cached towns never reach this line.
+            budgetSpend();
+            statusEl.dataset.msg = "Drawing " + shortNameOf(place) + " — fetching its streets…";
+            progress(statusEl.dataset.msg);
+            return fetchStreets(place, function (attempt, total) {
+              statusEl.dataset.msg = attempt === 1
+                ? "Drawing " + shortNameOf(place) + " — fetching its streets…"
+                : "The map servers are busy — trying another one (" + attempt + " of " + total + ")…";
+              progress(statusEl.dataset.msg);
+            }).then(function (json) {
+              statusEl.dataset.msg = "Carving " + shortNameOf(place) + " into carrier territories…";
+              progress(statusEl.dataset.msg);
+              return yieldFrame().then(function () {
+                var data = processTown(place, json, query);
+                cachePut(query, data);
+                cachePut(data.shortName, data);
+                presentTown(data, false);
+                updateUrl(query);
+                clearStatus();
+              });
+            });
+          });
+        }
+
+        return chain.then(function () {
+          lastFailedQuery = null;
+        }, function (err) {
+          if (err && err.cancelled) {
+            setStatus("Cancelled. The town wasn't drawn — try again whenever you're ready.");
+          } else if (err && err.notFound) {
+            setStatus("Couldn't find a town called “" + esc(query) + "”. Check the spelling, or add the state — “" +
+              esc(query.split(",")[0]) + ", MA” style works best.", "error");
+          } else if (err && err.choices) {
+            clearStatus();
+            showChooser(query, err.choices);
+          } else if (err && err.tooBig) {
+            setStatus("“" + esc(shortNameOf(err.place)) + "” covers a whole region — too much street for one mail day. " +
+              "Try a single city or town inside it.", "error");
+          } else if (err && err.noStreets) {
+            setStatus("Found the place, but OpenStreetMap has no streets mapped inside it yet — nothing to deliver to. " +
+              "Try a neighboring town.", "error");
+          } else {
+            lastFailedQuery = query;
+            setStatus("The free map servers didn't answer this time — they're community-run and sometimes overloaded. " +
+              "Give it a minute and try again; towns you've already made still play instantly." +
+              " <button type=\"button\" class=\"retry\" id=\"btn-retry\">Try again</button>", "error");
+            var retry = $("btn-retry");
+            if (retry) retry.addEventListener("click", function () {
+              if (budgetLeft() <= 0 && !cacheGet(query)) { capMessage(); return; }
+              generate(query);
+            });
+          }
+        }).then(function () {
+          generating = false;
+          setBusy(false);
+          if (elapsedTimer) clearInterval(elapsedTimer);
+          renderBudget();
+        });
+      }
+
+      function showChooser(query, choices) {
+        var box = $("chooser"), opts = $("chooser-opts");
+        $("chooser-q").textContent = "Which " + query + " did you mean?";
+        opts.innerHTML = "";
+        choices.forEach(function (place) {
+          var b = document.createElement("button");
+          b.type = "button";
+          b.textContent = place.display_name;
+          b.addEventListener("click", function () {
+            box.className = "chooser";
+            $("town-input").value = shortNameOf(place);
+            generate(shortNameOf(place), place);
+          });
+          opts.appendChild(b);
+        });
+        box.className = "chooser show";
+        var first = opts.querySelector("button");
+        if (first) first.focus();
+      }
+
+      /* ---------- wiring ---------- */
+      $("town-form").addEventListener("submit", function (e) {
+        e.preventDefault();
+        generate($("town-input").value);
+      });
+      document.querySelectorAll(".examples button").forEach(function (b) {
+        b.addEventListener("click", function () {
+          $("town-input").value = b.dataset.town;
+          generate(b.dataset.town);
+        });
+      });
+      $("btn-copy").addEventListener("click", function () {
+        if (!town) return;
+        var link = PUBLIC_BASE + "?town=" + encodeURIComponent(town.query || town.shortName);
+        var btn = this;
+        function done() {
+          btn.textContent = "Link copied";
+          setTimeout(function () { btn.textContent = "Copy link to this town"; }, 2200);
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(link).then(done, function () { fallbackCopy(link, done); });
+        } else fallbackCopy(link, done);
+      });
+      function fallbackCopy(text, done) {
+        var ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed"; ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand("copy"); done(); } catch (e) {}
+        document.body.removeChild(ta);
+      }
+
+      renderBudget();
+      syncPlayBtn();
+      var initialTown = null;
+      try { initialTown = new URLSearchParams(window.location.search).get("town"); } catch (e) {}
+      if (initialTown) {
+        $("town-input").value = initialTown;
+        generate(initialTown);
+      }
+    </script>
+  </body>
+</html>
